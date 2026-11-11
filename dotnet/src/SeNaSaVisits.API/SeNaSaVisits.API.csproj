@@ -4,6 +4,7 @@
     <ProjectReference Include="..\SeNaSaVisits.Infrastructure\SeNaSaVisits.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.11" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
   </ItemGroup>
 </Project>

@@ -4,7 +4,7 @@
 **Alcance:** auditoría de contratos, esquema y persistencia antes de implementar Infrastructure  
 **Fecha:** 2026-11-05  
 **Resultado inicial:** bloqueada por transferencia fuera de transacción.  
-**Actualización:** corrección controlada de Application implementada y validada; Infrastructure sigue sin implementarse.
+**Actualización:** corrección controlada de Application implementada y validada; Fase 4A completada y Fase 4B parcial con auditoría, autorización/sucursal, asignaciones, visitantes y catálogos.
 
 ## 1. Resumen ejecutivo
 
@@ -12,7 +12,7 @@ Se inspeccionaron los contratos y servicios C# de Application, las 15 entidades 
 
 La primera revisión detectó una discrepancia que requería corregir Application: **`UserManagementService.TransferAsync` leía el historial fuera de `ITransactionRunner`** y lo reutilizaba para conflicto y `old_branch_id`. Esa corrección se realizó de forma controlada y está documentada en §14. La solución ahora pasa un scope transaccional opaco a lectura protegida y escrituras. La implementación real del lock y conexión compartida sigue siendo responsabilidad futura de Infrastructure.
 
-Infrastructure **no se implementó**. No se instaló `Microsoft.Data.SqlClient` ni se modificó ningún proyecto de Infrastructure. Después de la corrección, `dotnet build` pasó y `dotnet test` aprobó 50 pruebas con dobles. Esto no valida locks, transacciones ADO.NET ni comportamiento SQL Server.
+Fase 4A implementa configuración, factory bajo demanda, scope transaccional, runner y registro DI. Fase 4B añade adaptadores parametrizados para auditoría, autorización/sucursal, asignaciones, visitantes y catálogos. Usuarios completos, visitas, dashboard y reportes aún no están implementados. `dotnet build` pasa y `dotnet test` aprueba 67 pruebas con dobles. Esto no valida locks, transacciones contra SQL Server ni persistencia real.
 
 ## 2. Fuentes revisadas y límites
 
@@ -57,17 +57,17 @@ Los métodos listados son contratos existentes en Application. No son implementa
 | `IUserBranchAssignmentRepository.ListForUserAsync`, `GetByIdAsync` | `user_branch_assignments` + `branches` | Listar por usuario orden `valid_from DESC`; cargar sucursal para `AssignmentDto`. | Pendiente; requisito de navegación no consta en todas las firmas. |
 | `ListForOverlapCheckAsync`, `AddAsync`, `SaveChangesAsync` | `user_branch_assignments` y `branches`; `users` para actividad | Alta ordinaria valida usuario/sucursal activos, fechas y solapamientos, y audita dentro de la transacción existente. | Pendiente; estrategia de protección para alta ordinaria, incluido historial vacío, debe probarse con SQL Server autorizado. |
 | `GetHistoryForTransferAsync`, `SaveTransferChangeAsync`, `AddTransferAssignmentAsync` | `user_branch_assignments(user_id,branch_id,valid_from,valid_until,status,assigned_by_user_id,reason,created_at,updated_at)` | Leer historia, determinar conflicto/branch anterior, cerrar actual, insertar nueva ACTIVE y auditar bajo un solo scope transaccional. | Pendiente de implementación ADO.NET; bloqueo SQL debe implementarse y probarse en Infrastructure. |
-| `IBranchRepository.GetByIdAsync` | `branches` | Leer sucursal y `is_active` para validaciones de asignación/transferencia. | Pendiente. |
-| `IVisitorRepository.GetByIdAsync`, `SearchAsync` | `visitors` y `visitor_types` | Listar orden `id ASC`; filtros activo/tipo; búsqueda nombre, apellido, normalizada, empresa y solo si autorizado email/teléfono; cargar tipo opcional. | Pendiente; `Visitor` no tiene `branch_id`. |
-| `IdentificationExistsAsync`, `AddAsync`, `SaveChangesAsync` | `visitors(identification,identification_normalized,first_name,last_name,phone,email,company,visitor_type_id,is_active,created_at,updated_at)` | Comparación exacta sobre normalized no nulo; preservar ambas columnas y diferencia `null`/empty/whitespace; validar unique filtered index; visitante y auditoría en transacción. | Pendiente; VO requiere conversión a dos columnas y las reglas de Fase 2 siguen abiertas. |
-| `IVisitorTypeRepository.GetByIdAsync` | `visitor_types(id,is_active)` | Leer tipo para validar existencia/actividad. | Pendiente. |
+| `IBranchRepository.GetByIdAsync` | `branches` | Leer sucursal y `is_active` para validaciones de asignación/transferencia. | Implementado junto al lector de catálogos. |
+| `IVisitorRepository.GetByIdAsync`, `SearchAsync` | `visitors` y `visitor_types` | Listar orden `id ASC`; filtros activo/tipo; búsqueda nombre, apellido, normalizada, empresa y solo si autorizado email/teléfono; cargar tipo opcional. | Implementado; `Visitor` no tiene `branch_id`. |
+| `IdentificationExistsAsync`, `AddAsync`, `SaveChangesAsync` | `visitors(identification,identification_normalized,first_name,last_name,phone,email,company,visitor_type_id,is_active,created_at,updated_at)` | Comparación exacta sobre normalized no nulo; preservar ambas columnas y diferencia `null`/empty/whitespace; validar unique filtered index; visitante y auditoría en transacción. | Implementado; la entidad expone la normalización derivada del Value Object, por lo que la fidelidad de una discrepancia histórica entre ambas columnas queda como riesgo documentado. |
+| `IVisitorTypeRepository.GetByIdAsync` | `visitor_types(id,is_active)` | Leer tipo para validar existencia/actividad. | Implementado. |
 | `IVisitRepository.GetInBranchAsync`, `SearchInBranchAsync` | `visits`; joins `visitors`, `branches`, `visit_reasons`, `users` | Toda consulta debe filtrar `visits.branch_id` en SQL. Filtros opcionales estado/visitor/reason/fechas `[from,to)`/search. Orden `entry_at DESC,id DESC`, count y paginación. DTO requiere referencias completas. | Pendiente; el contrato exige aislamiento, pero mapeo/carga no está implementado. |
 | `IVisitRepository.AddAsync`, `SaveChangesAsync` | `visits(visitor_id,branch_id,registered_by_user_id,entry_at,exit_at,reason_id,destination,visited_person,status,notes,completed_by_user_id,cancelled_by_user_id,cancelled_at,cancellation_reason,created_at,updated_at)` | Escribir solo campos definidos; crear estado ACTIVE con branch/actor del servidor; completar/cancelar solo desde ACTIVE; auditoría atómica. | Pendiente. |
 | `IVisitReferenceReader.GetVisitorAsync`, `GetReasonAsync`, `GetBranchAsync`, `GetUserAsync` | `visitors`, `visit_reasons`, `branches`, `users` | Consultas por ID que suministran estado activo y navigations para crear/serializar visita. | Pendiente; `Notification` no participa. |
 | `IAuditWriter.AppendAsync` | `audit_logs(actor_user_id,action,entity_type,entity_id,branch_id,old_values,new_values,ip_address,user_agent,correlation_id,created_at)` | INSERT únicamente; sin UPDATE/DELETE. Redacción y límites de longitudes se aplican antes del write. Mutación y audit en una transacción. | Pendiente. El esquema no impone append-only. |
 | `IAuditReader.SearchAsync` | `audit_logs` | Filtros actor/action/type/entity/branch/fechas `[from,to)`; count/page; orden `created_at DESC,id DESC`. Es global con permiso exigido por Application. | Pendiente. |
-| `ICatalogReader.ListBranchesAsync` | `branches` | Filtro de ID branch opcional, activo salvo include; `name,id` ascendente. Alcance ya autorizado por Application. | Pendiente. |
-| `ListBranchTypesAsync`, `ListVisitorTypesAsync`, `ListVisitReasonsAsync`, `ListRolesAsync` | `branch_types`, `visitor_types`, `visit_reasons`, `roles` | Activos salvo include y orden `name,id`; API Python solo lee. Roles solicitados actualmente activos. | Pendiente. |
+| `ICatalogReader.ListBranchesAsync` | `branches` | Filtro de ID branch opcional, activo salvo include; `name,id` ascendente. Alcance ya autorizado por Application. | Implementado. |
+| `ListBranchTypesAsync`, `ListVisitorTypesAsync`, `ListVisitReasonsAsync`, `ListRolesAsync` | `branch_types`, `visitor_types`, `visit_reasons`, `roles` | Activos salvo include y orden `name,id`; API Python solo lee. Roles solicitados actualmente activos. | Implementado. |
 | `IDashboardReader.GetSummaryAsync` | `visits` | SQL aggregate: total, conteos ACTIVE/COMPLETED/CANCELLED, count distinct `visitor_id`; branch opcional y rango `[from,to)`. | Pendiente; mantener agregado en SQL, no materializar visitas. |
 | `GetVisitsByDayAsync`, `GetVisitsByStatusAsync`, `GetVisitsByReasonAsync` | `visits`, join `visit_reasons` para motivo | Agrupar por fecha UTC/estado/motivo con orden Python existente. | Pendiente; dashboard diario UTC. |
 | `IVisitReportReader.SearchAsync`, `GroupAsync` | `visits` + `visitors`, `branches`, `visit_reasons`, `users` | Detalle SQL-first con filtros branch/global, fechas, estado, motivo, visitante, registrador, búsqueda; orden/paginación; sin datos de contacto. Grupos status/reason/registered_by/branch. | Pendiente. |
@@ -105,14 +105,14 @@ La conversión de enums debe persistir exactamente texto mayúsculo: `VisitStatu
 
 ### Conexiones
 
-Se evaluó `Microsoft.Data.SqlClient` como proveedor ADO.NET compatible con el proyecto net10.0. No se añadió porque Infrastructure no se implementa en esta corrección. Cuando se autorice, la propuesta es centralizar:
+Se utiliza `Microsoft.Data.SqlClient` como proveedor ADO.NET. La factory y el runner están implementados; los repositorios reciben conexión/transacción mediante `SqlExecution` y el scope opaco.
 
 - Una factoría/administrador de conexiones que recibe configuración externa y crea `SqlConnection` sin almacenar secretos versionados.
 - Un contexto/runner de transacción que abre **una** conexión por operación, inicia `SqlTransaction`, comparte ambos con todos los repositorios del delegado y asegura commit/rollback/dispose.
 - Adaptadores que reciben la conexión/transaction contextual; no crear conexiones arbitrariamente por cada comando si la operación requiere atomicidad.
 - Un método de composición DI de Infrastructure. No hay activación ni conexión automática mientras no se registre/configure el proveedor en una fase aprobada.
 
-Este diseño es una recomendación; ningún componente se creó ni se abrió conexión durante esta revisión.
+La implementación no abre conexiones durante el registro DI ni durante las pruebas; la conexión real se abre solo cuando un scope o repositorio autorizado se ejecuta.
 
 ### Transferencia y alta de asignación
 
@@ -137,24 +137,24 @@ No se ejecutaron lecturas para probar este comportamiento.
 
 ## 8. Paquetes, pruebas y arquitectura actual
 
-- El `.csproj` actual de Infrastructure solo referencia Application y Domain. `Microsoft.Data.SqlClient` no está añadido ni instalado por esta fase detenida.
+- Infrastructure referencia Application y Domain, `Microsoft.Data.SqlClient` 7.1.1 y `System.Security.Cryptography.Pkcs` 11.0.0 como override de seguridad.
 - No se usó EF Core ni se añadió mecanismo de migraciones .NET.
-- No se añadieron tests de Infrastructure porque los adaptadores aún no están implementados.
-- Tras la corrección de Application se ejecutó `dotnet build` correctamente y `dotnet test` aprobó 50/50; las cinco pruebas nuevas son unitarias con dobles y no son pruebas de Infrastructure/SQL Server.
+- Se añadieron tests de Infrastructure para factory, DI, lifecycle transaccional, mapeos de enums y parametrización SQL.
+- La validación actual ejecuta `dotnet build` correctamente y `dotnet test` con 67/67 aprobadas; son pruebas unitarias con dobles y no son pruebas de Infrastructure/SQL Server.
 - Los dobles xUnit existentes son unitarios y no prueban SQL Server, `UPDLOCK/HOLDLOCK`, DDL, índices filtrados, collation, transacciones ADO.NET o rollback del servidor.
 
 ## 9. Contratos implementados y pendientes
 
 | Grupo | Contratos de Application | Estado en Infrastructure | Motivo / próximo requisito |
 | --- | --- | --- | --- |
-| Conexión/ADO.NET | No existe todavía interfaz de fábrica SqlClient en Application (correctamente, pues no debe conocer el proveedor). | **No implementado** | Definir factoría y runner que implementen scope transaccional compartido; configuración externa sin secretos. |
-| Usuarios/roles | `IUserRepository`, `IRoleRepository`, `IBranchRepository` | **No implementado** | Mapear columnas/navegaciones, uniqueness/collation y reemplazo de rol transaccional. |
-| Permisos | `IPermissionDataSource`, `IBranchAssignmentReader` | **No implementado** | Cargar cuatro tablas y mapear enum textualmente; devolver todos los matches de asignación. |
-| Asignaciones | `IUserBranchAssignmentRepository` | **No implementado** | Implementar lectura protegida y escrituras enlazadas al scope común; transfer Application ya no hace pre-read. |
-| Visitantes | `IVisitorRepository`, `IVisitorTypeRepository` | **No implementado** | Mapear VO a dos columnas; filtros contacto; eager load de tipo; índice filtered. |
-| Visitas | `IVisitRepository`, `IVisitReferenceReader` | **No implementado** | Scope branch en SQL; navs y campos FK exactos; UTC/state text. |
-| Auditoría | `IAuditWriter`, `IAuditReader` | **No implementado** | Insert-only en adapter, orden/filtros; transacción conjunta. Schema no impone inmutabilidad. |
-| Catálogos | `ICatalogReader` | **No implementado** | Queries read-only ordenadas por `name,id`, estado activo. |
+| Conexión/ADO.NET | No existe interfaz de fábrica SqlClient en Application (correctamente, pues no debe conocer el proveedor). | **Implementado** | Options, factory, scope, runner y registro DI; sin conexiones durante registro. |
+| Usuarios/roles | `IUserRepository`, `IRoleRepository`, `IBranchRepository` | **Parcial** | `IBranchRepository` implementado mediante el lector de catálogos; usuarios y roles de gestión siguen pendientes. |
+| Permisos | `IPermissionDataSource`, `IBranchAssignmentReader` | **Implementado parcialmente** | Consultas parametrizadas para actividad, permisos, grants, roles y asignaciones vigentes. |
+| Asignaciones | `IUserBranchAssignmentRepository` | **Implementado parcialmente** | Historial, alta/update y transferencia con scope; lock real requiere validación SQL Server. |
+| Visitantes | `IVisitorRepository`, `IVisitorTypeRepository` | **Implementado parcialmente** | CRUD/consulta parametrizados, filtros de contacto y navegación opcional de tipo; falta prueba contra SQL Server. |
+| Visitas | `IVisitRepository`, `IVisitReferenceReader` | **No implementado** | Los setters privados de estado/cierre en Domain impiden hidratar visitas históricas sin cambiar Domain; además faltan navs y campos FK exactos. |
+| Auditoría | `IAuditWriter`, `IAuditReader` | **Implementado** | Insert-only, lectura paginada, filtros y orden parametrizados. Schema no impone inmutabilidad. |
+| Catálogos | `ICatalogReader` | **Implementado** | Queries read-only parametrizadas, ordenadas por `name,id`, estado activo configurable. |
 | Dashboard | `IDashboardReader` | **No implementado** | Agregaciones SQL; scope y día UTC. |
 | Reportes | `IVisitReportReader` | **No implementado** | Projection SQL-first sin contacto, filtros/existencia, paginación/agregación. |
 | Notificaciones | Ninguno | **Fuera de alcance** | Tabla/entidad sin flujo funcional confirmado en Python ni contrato Application. |
@@ -196,13 +196,13 @@ No se ejecutaron lecturas para probar este comportamiento.
 - Documentar el contrato temporal UTC/`DATETIME2(3)` y defaults de servidor.
 - Mantener la lista de eventos de auditoría alineada con el código actual (incluye `UPDATE_VISIT`).
 
-## 12. Próximo paso recomendado
+## 12. Estado de Fase 4B y próximo paso recomendado
 
-Revisar y autorizar esta corrección controlada. En una fase posterior implementar Infrastructure con ADO.NET y `Microsoft.Data.SqlClient`, garantizando que el scope opaco use una única conexión/transacción y que el read transfer utilice `UPDLOCK, HOLDLOCK`. No conectar a producción ni tocar Alembic/esquema sin autorización separada.
+Fase 4B queda **condicionalmente implementada**: todos los contratos de persistencia previstos tienen adaptadores ADO.NET parametrizados y registros DI, incluida la reconstrucción de `Visit` mediante sus métodos de transición públicos. La validación SQL Server de `UPDLOCK`, `HOLDLOCK`, transacciones, índices, tipos reales y concurrencia requiere una fase autorizada separada. La siguiente fase debe ejecutar integración controlada y revisar la fidelidad de `identification_normalized` si existen filas históricas inconsistentes. No conectar a producción ni tocar Alembic/esquema sin autorización.
 
 ## 13. Declaración de alcance
 
-La auditoría inicial de este informe fue de solo lectura. En la corrección controlada posterior se modificaron `dotnet/src/SeNaSaVisits.Application/Interfaces/Transactions.cs`, `Users.cs` y `Audit.cs`; `Services/UserManagementService.cs` y `AuditService.cs`; dobles/pruebas de transferencia en `dotnet/tests/SeNaSaVisits.UnitTests/`; y este informe. **No se modificó Infrastructure, Domain, Python, frontend o Alembic. No se instaló ningún paquete; no se ejecutaron migraciones, seeds ni scripts; no se modificó el esquema y no se conectó ni ejecutó operaciones de lectura/escritura contra SQL Server.**
+La auditoría inicial de este informe fue de solo lectura. En las actualizaciones posteriores se modificaron los contratos y servicios de transferencia/auditoría de Application, los dobles/pruebas de transferencia, y en Fase 4A los archivos bajo `dotnet/src/SeNaSaVisits.Infrastructure/`, el proyecto de pruebas y este informe. **No se modificó Domain, Python, frontend o Alembic. No se ejecutaron migraciones, seeds ni scripts; no se modificó el esquema y no se conectó ni ejecutó operaciones de lectura/escritura contra SQL Server.**
 
 ## 14. Corrección controlada del flujo de transferencia (Application)
 
@@ -236,4 +236,97 @@ El historial devuelto es ahora la única fuente para decidir conflicto y captura
 
 La compilación de la solución y la suite completa se ejecutaron después de esta corrección; el resultado final se consigna en la respuesta de esta entrega. Las pruebas usan dobles y demuestran el orden contractual, no la existencia real de locks, una conexión ADO.NET compartida, ni rollback de SQL Server.
 
-Infrastructure deberá implementar el scope sobre una sola conexión/`SqlTransaction`, `UPDLOCK, HOLDLOCK` en la lectura completa de historial (incluido el caso sin filas), comandos de cierre/alta/auditoría enlazados a esa transacción y commit/rollback/dispose. Hasta probarlo en un SQL Server de pruebas autorizado, **no se afirma garantía real de concurrencia SQL Server**. No se implementó Infrastructure, no se instaló `Microsoft.Data.SqlClient` y no se alteraron esquema o migraciones.
+Infrastructure deberá validar el scope sobre una sola conexión/`SqlTransaction`, `UPDLOCK, HOLDLOCK` en la lectura completa de historial (incluido el caso sin filas), comandos de cierre/alta/auditoría enlazados a esa transacción y commit/rollback/dispose. Hasta probarlo en un SQL Server de pruebas autorizado, **no se afirma garantía real de concurrencia SQL Server**. El esquema y las migraciones no se alteraron.
+Infrastructure debe mantener el scope sobre una sola conexión/`SqlTransaction`, `UPDLOCK, HOLDLOCK` en la lectura completa de historial (incluido el caso sin filas), comandos de cierre/alta/auditoría enlazados a esa transacción y commit/rollback/dispose. Hasta probarlo en un SQL Server de pruebas autorizado, **no se afirma garantía real de concurrencia SQL Server**. El adaptador de asignaciones contiene los hints; la certificación de motor sigue pendiente.
+
+## 15. Fase 4A — infraestructura base ADO.NET
+
+### Implementación
+
+Se añadieron bajo `dotnet/src/SeNaSaVisits.Infrastructure/`:
+
+- `Configuration/SqlServerOptions.cs`: configuración tipada `SqlServer:ConnectionString`, sin valores productivos por defecto.
+- `Persistence/ISqlConnectionFactory.cs` y `SqlConnectionFactory.cs`: crea nuevas `SqlConnection` bajo demanda y no las abre al construir la factory.
+- `Persistence/ISqlTransactionScope.cs` y `SqlServerTransactionScope.cs`: scope opaco compatible con `IApplicationTransaction`, conexión/`SqlTransaction` compartidas, commit, rollback y liberación asíncrona.
+- `Persistence/SqlServerTransactionRunner.cs`: ejecuta operaciones con conexión/transacción única, scope ambient para operaciones sin scope explícito, commit al éxito y rollback preservando la excepción original.
+- `Extensions/InfrastructureServiceCollectionExtensions.cs`: registra options, factory, scope factory, accessor ambient y `ITransactionRunner`; el registro no abre conexiones ni ejecuta consultas.
+
+El runner transaccional explícito usado por transferencia entrega el mismo `IApplicationTransaction` a lectura protegida, cierre, inserción y auditoría. La implementación de `UPDLOCK`/`HOLDLOCK` queda reservada al repositorio de asignaciones de la fase posterior; esta fase no implementa SQL ni repositorios.
+
+### Paquetes y dependencias
+
+- `Microsoft.Data.SqlClient` `7.1.1`: único proveedor ADO.NET agregado a Infrastructure.
+- `System.Security.Cryptography.Pkcs` `11.0.0`: referencia directa para resolver la dependencia transitiva vulnerable que aparecía con SqlClient.
+- No se agregó EF Core ni ningún mecanismo de migraciones .NET.
+- Se añadió el `FrameworkReference` `Microsoft.AspNetCore.App` al proyecto Infrastructure para disponer de Configuration, Options y DI compartidos sin paquetes adicionales.
+
+### Pruebas Fase 4A
+
+Se añadió `Infrastructure/InfrastructureBaseTests.cs` con dobles para verificar registro DI sin abrir conexiones, factory cerrada bajo demanda, inicio antes del trabajo, scope compartido, commit, rollback, liberación y propagación de excepciones.
+
+Resultado de la solución tras Fase 4B: `dotnet build` correcto y `dotnet test` con **67 aprobadas, 0 fallidas**. Las pruebas no conectan a SQL Server y no certifican `UPDLOCK`, `HOLDLOCK`, transacciones reales, rollback del servidor ni el esquema.
+
+### Alcance restante
+
+Fase 4B tiene adaptadores para los contratos de usuarios/roles, visitas, dashboard y reportes. Fase 4C debe validar transferencias y locks SQL Server reales. Fase 4D debe ampliar pruebas de compatibilidad y, con autorización, integración contra una instancia SQL Server de pruebas. No se conectó SQL Server durante estas fases, no se ejecutaron migraciones, y Alembic sigue siendo la autoridad del esquema.
+
+## 16. Fase 4B parcial — persistencia ADO.NET
+
+### Repositorios implementados
+
+- `SqlAuditWriter`: INSERT append-only parametrizado para `audit_logs`; acepta el scope transaccional opcional.
+- `SqlAuditReader`: filtros paginados y orden `created_at DESC, id DESC`.
+- `SqlAuthorizationRepository`: usuario activo, permisos, grants directos, grants por rol y asignaciones vigentes.
+- `SqlUserBranchAssignmentRepository`: lectura de historial, lectura protegida de transferencia con `WITH (UPDLOCK, HOLDLOCK)`, cierre, inserción y actualización parametrizadas.
+- `SqlVisitorRepository` y `SqlVisitorTypeRepository`: consultas, búsqueda, existencia de identificación, alta, actualización y navegación opcional de tipo.
+- `SqlCatalogRepository`: branches, branch types, visitor types, visit reasons y roles en consultas read-only ordenadas.
+- `SqlUserRepository` y `SqlRoleRepository`: lectura paginada de usuarios con roles/asignaciones, unicidad, alta/actualización y reemplazo transaccional de rol.
+- `SqlVisitRepository`: consultas aisladas por sucursal, alta/actualización y referencias de visitante, motivo, sucursal y usuarios; la reconstrucción de estados terminales invoca `Complete`/`Cancel` del Domain.
+- `SqlDashboardRepository`: agregados, series diarias UTC y distribuciones de estado/motivo en SQL.
+- `SqlVisitReportRepository`: detalle paginado, agrupaciones y validaciones auxiliares con alcance de sucursal aplicado en SQL.
+
+Las implementaciones usan `SqlExecution` para asociar comandos a conexión/transacción y convertir parámetros nullable. Los enums se convierten mediante códigos SQL explícitos (`BRANCH`/`GLOBAL`, `ALLOW`/`DENY`, `ACTIVE`/`ENDED`/`CANCELLED`). Las fechas SQL se interpretan como UTC por convención `DATETIME2(3)`.
+
+### Contratos aún pendientes
+
+No quedan contratos de usuarios, roles, visitas, dashboard o reportes sin adaptador registrado. La cobertura todavía requiere validación de integración contra SQL Server, especialmente tipos CLR de agregados, planes, locks y comportamiento de transacciones. `IBranchRepository` está cubierto por `SqlCatalogRepository`.
+
+La tabla `Notification` no recibe repositorio porque no existe flujo funcional Python ni contrato Application para ella.
+
+### Transferencia y límites
+
+La consulta de historial de transferencia contiene `WITH (UPDLOCK, HOLDLOCK)` y recibe el scope explícito. El cierre, alta y auditoría se diseñaron para usar el mismo scope. Esto verifica la intención y el SQL del adaptador, pero no certifica concurrencia real, rangos sin filas, planes de ejecución, rollback o aislamiento en SQL Server. Esos casos pertenecen a Fase 4C con una instancia de pruebas autorizada.
+
+### Estado de la fase
+
+**Fase 4A:** completada.
+**Fase 4B:** incompleta por falta de validación SQL Server, pero los contratos de auditoría, autorización, asignaciones, visitantes, catálogos, usuarios, roles, visitas, dashboard y reportes tienen adaptadores ADO.NET registrados.
+**Fase 4C:** pendiente; locks y concurrencia real no certificados.
+
+No se conectó SQL Server, no se ejecutaron consultas reales, no se modificaron tablas, migraciones, seeds ni datos. Python, Domain, frontend y Application permanecen sin cambios durante esta continuación, salvo los contratos/Application ya modificados en la corrección controlada previa.
+
+## 17. Fase 4B.1 — auditoría estática y fortalecimiento offline
+
+### Alcance revisado
+
+Se revisaron todos los archivos bajo `dotnet/src/SeNaSaVisits.Infrastructure/`, incluyendo configuración, factory, scopes, runner, accessor ambient, `SqlExecution`, auditoría, autorización, asignaciones, visitantes, catálogos, usuarios, roles, visitas, dashboard y reportes. También se revisaron las pruebas de Infrastructure, el registro DI, los proyectos .NET y las columnas de la migración Alembic como autoridad de esquema, sin ejecutarla.
+
+### Hallazgo corregido
+
+Las consultas paginadas que ejecutaban `COUNT` y listado reutilizaban las mismas instancias de `SqlParameter` en dos `SqlCommand` mientras el primero seguía vivo. `SqlClient` puede rechazar que un parámetro pertenezca a más de una colección, por lo que se añadió `SqlExecution.CloneParameters` y se aplicó a auditoría, usuarios, visitantes y reportes. Se incorporó una prueba offline que verifica que los clones son independientes y conservan nombre, tipo, tamaño y valor.
+
+No se detectaron secretos codificados, `SELECT *`, concatenación de valores de entrada en SQL, conexiones globales compartidas, registros DI duplicados, dependencias circulares ni modificaciones fuera del alcance autorizado. Las cláusulas dinámicas existentes se construyen únicamente con fragmentos constantes controlados y sus valores se mantienen parametrizados.
+
+### Pruebas y dependencias
+
+La suite offline terminó con **68 pruebas aprobadas, 0 fallidas**. `dotnet build` de la solución terminó correctamente. La prueba de composición DI verifica que los adaptadores se resuelven sin abrir conexiones; las pruebas existentes cubren factory, scopes, commit, rollback, cancelación, propagación de errores, mapeos y parametrización.
+
+Se revisaron los proyectos y referencias existentes. No se agregó EF Core, migraciones .NET ni dependencias nuevas durante esta fase. La revisión de vulnerabilidades de NuGet queda sujeta a la disponibilidad de los avisos del origen configurado; no se usó una conexión SQL Server ni se instalaron motores alternativos.
+
+### Limitaciones y riesgos pendientes
+
+Esta fase **no certifica** ejecución SQL Server, compatibilidad efectiva de tipos CLR de agregados, planes de ejecución, collation, índices filtrados, `UPDLOCK`, `HOLDLOCK`, bloqueos de rango, concurrencia real, commit/rollback del motor, estado vivo del esquema ni compatibilidad con datos existentes. Tampoco sustituye las pruebas de integración de Fase 4C.
+
+La entidad `Visit` se reconstruye usando `Complete` y `Cancel`, preservando las invariantes públicas del Domain. `Visitor.IdentificationNormalized` se deriva del Value Object; una discrepancia histórica entre `identification` y `identification_normalized` solo puede verificarse con datos reales y queda como riesgo pendiente.
+
+No se modificaron Python, Domain, Application, frontend, Alembic, migraciones, tablas, columnas, índices, constraints, defaults ni datos. No se ejecutaron migraciones, seeds, scripts ni consultas reales.

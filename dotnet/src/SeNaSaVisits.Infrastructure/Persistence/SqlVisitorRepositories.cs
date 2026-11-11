@@ -1,0 +1,148 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+using SeNaSaVisits.Application.Interfaces;
+using SeNaSaVisits.Domain.Entities;
+using SeNaSaVisits.Domain.ValueObjects;
+
+namespace SeNaSaVisits.Infrastructure.Persistence;
+
+public sealed class SqlVisitorTypeRepository(ISqlConnectionFactory factory, ISqlTransactionAccessor accessor) : IVisitorTypeRepository
+{
+    public async Task<VisitorType?> GetByIdAsync(long visitorTypeId, CancellationToken cancellationToken)
+    {
+        const string sql = "SELECT id, code, name, description, is_active, created_at, updated_at FROM visitor_types WHERE id = @id;";
+        return await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            await using var command = SqlExecution.Command(connection, transaction, sql, SqlExecution.Parameter("@id", SqlDbType.BigInt, visitorTypeId));
+            await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleRow, cancellationToken).ConfigureAwait(false);
+            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Map(reader) : null;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static VisitorType Map(SqlDataReader reader) => new()
+    {
+        Id = reader.GetInt64(reader.GetOrdinal("id")), Code = reader.GetString(reader.GetOrdinal("code")),
+        Name = reader.GetString(reader.GetOrdinal("name")), Description = SqlExecution.NullableString(reader, "description"),
+        IsActive = reader.GetBoolean(reader.GetOrdinal("is_active")), CreatedAt = SqlExecution.UtcDateTime(reader, "created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "updated_at")
+    };
+}
+
+public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTransactionAccessor accessor) : IVisitorRepository
+{
+    private const string Select = """
+        SELECT v.id, v.identification, v.identification_normalized, v.first_name, v.last_name,
+               v.phone, v.email, v.company, v.visitor_type_id, v.is_active, v.created_at, v.updated_at,
+               t.id AS type_id, t.code AS type_code, t.name AS type_name, t.description AS type_description,
+               t.is_active AS type_is_active, t.created_at AS type_created_at, t.updated_at AS type_updated_at
+        FROM visitors v LEFT JOIN visitor_types t ON t.id = v.visitor_type_id
+        """;
+
+    public async Task<Visitor?> GetByIdAsync(long visitorId, CancellationToken cancellationToken)
+    {
+        var rows = await QueryAsync($"{Select} WHERE v.id = @id;", [SqlExecution.Parameter("@id", SqlDbType.BigInt, visitorId)], null, cancellationToken).ConfigureAwait(false);
+        return rows.SingleOrDefault();
+    }
+
+    public async Task<(IReadOnlyList<Visitor> Items, int Total)> SearchAsync(VisitorSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var predicates = new List<string>();
+        var parameters = new List<SqlParameter>();
+        if (criteria.IsActive is not null) { predicates.Add("v.is_active = @is_active"); parameters.Add(SqlExecution.Parameter("@is_active", SqlDbType.Bit, criteria.IsActive)); }
+        if (criteria.VisitorTypeId is not null) { predicates.Add("v.visitor_type_id = @visitor_type_id"); parameters.Add(SqlExecution.Parameter("@visitor_type_id", SqlDbType.BigInt, criteria.VisitorTypeId)); }
+        if (!string.IsNullOrWhiteSpace(criteria.Search))
+        {
+            parameters.Add(SqlExecution.Parameter("@pattern", SqlDbType.NVarChar, $"%{criteria.Search.Trim()}%", 102));
+            var columns = "v.first_name LIKE @pattern OR v.last_name LIKE @pattern OR v.identification_normalized LIKE @pattern OR v.company LIKE @pattern";
+            if (criteria.IncludeContact) columns += " OR v.email LIKE @pattern OR v.phone LIKE @pattern";
+            predicates.Add($"({columns})");
+        }
+        var where = predicates.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", predicates);
+        var countSql = $"SELECT COUNT_BIG(1) FROM visitors v{where};";
+        var listSql = $"{Select}{where} ORDER BY v.id OFFSET @offset ROWS FETCH NEXT @page_size ROWS ONLY;";
+        parameters.Add(SqlExecution.Parameter("@offset", SqlDbType.Int, Math.Max(0, page - 1) * pageSize));
+        parameters.Add(SqlExecution.Parameter("@page_size", SqlDbType.Int, pageSize));
+        return await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            await using var count = SqlExecution.Command(connection, transaction, countSql,
+                SqlExecution.CloneParameters(parameters.Where(p => p.ParameterName is not "@offset" and not "@page_size")));
+            var total = Convert.ToInt32(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
+            await using var command = SqlExecution.Command(connection, transaction, listSql, SqlExecution.CloneParameters(parameters));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var items = new List<Visitor>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) items.Add(Map(reader));
+            return ((IReadOnlyList<Visitor>)items, total);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> IdentificationExistsAsync(string normalizedIdentification, long? excludingVisitorId, CancellationToken cancellationToken)
+    {
+        const string sql = "SELECT TOP (1) 1 FROM visitors WHERE identification_normalized = @normalized AND (@excluded_id IS NULL OR id <> @excluded_id);";
+        return await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            await using var command = SqlExecution.Command(connection, transaction, sql,
+                SqlExecution.Parameter("@normalized", SqlDbType.NVarChar, normalizedIdentification, 50), SqlExecution.Parameter("@excluded_id", SqlDbType.BigInt, excludingVisitorId));
+            return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task AddAsync(Visitor visitor, CancellationToken cancellationToken)
+    {
+        const string sql = "INSERT INTO visitors (identification,identification_normalized,first_name,last_name,phone,email,company,visitor_type_id,is_active,created_at,updated_at) OUTPUT INSERTED.id VALUES (@identification,@normalized,@first_name,@last_name,@phone,@email,@company,@type_id,@active,@created_at,@updated_at);";
+        visitor.Id = await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            await using var command = SqlExecution.Command(connection, transaction, sql, Parameters(visitor));
+            return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task SaveChangesAsync(Visitor visitor, CancellationToken cancellationToken) =>
+        SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            const string sql = "UPDATE visitors SET identification=@identification,identification_normalized=@normalized,first_name=@first_name,last_name=@last_name,phone=@phone,email=@email,company=@company,visitor_type_id=@type_id,is_active=@active,updated_at=@updated_at WHERE id=@id;";
+            await using var command = SqlExecution.Command(connection, transaction, sql, Parameters(visitor, true));
+            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+
+    private async Task<IReadOnlyList<Visitor>> QueryAsync(string sql, SqlParameter[] parameters, IApplicationTransaction? transaction, CancellationToken cancellationToken) =>
+        await SqlExecution.WithConnectionAsync(factory, accessor, transaction, async (connection, dbTransaction) =>
+        {
+            await using var command = SqlExecution.Command(connection, dbTransaction, sql, parameters);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var rows = new List<Visitor>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) rows.Add(Map(reader));
+            return (IReadOnlyList<Visitor>)rows;
+        }, cancellationToken).ConfigureAwait(false);
+
+    private static SqlParameter[] Parameters(Visitor visitor, bool includeId = false) =>
+    [
+        SqlExecution.Parameter("@id", SqlDbType.BigInt, visitor.Id), SqlExecution.Parameter("@identification", SqlDbType.NVarChar, visitor.Identification?.RawValue, 50),
+        SqlExecution.Parameter("@normalized", SqlDbType.NVarChar, visitor.IdentificationNormalized, 50), SqlExecution.Parameter("@first_name", SqlDbType.NVarChar, visitor.FirstName, 100),
+        SqlExecution.Parameter("@last_name", SqlDbType.NVarChar, visitor.LastName, 100), SqlExecution.Parameter("@phone", SqlDbType.NVarChar, visitor.Phone, 30),
+        SqlExecution.Parameter("@email", SqlDbType.NVarChar, visitor.Email, 254), SqlExecution.Parameter("@company", SqlDbType.NVarChar, visitor.Company, 200),
+        SqlExecution.Parameter("@type_id", SqlDbType.BigInt, visitor.VisitorTypeId), SqlExecution.Parameter("@active", SqlDbType.Bit, visitor.IsActive),
+        SqlExecution.Parameter("@created_at", SqlDbType.DateTime2, visitor.CreatedAt), SqlExecution.Parameter("@updated_at", SqlDbType.DateTime2, visitor.UpdatedAt)
+    ];
+
+    private static Visitor Map(SqlDataReader reader)
+    {
+        var raw = SqlExecution.NullableString(reader, "identification");
+        var visitor = new Visitor
+        {
+            Id = reader.GetInt64(reader.GetOrdinal("id")), Identification = raw is null ? null : VisitorIdentification.From(raw),
+            FirstName = reader.GetString(reader.GetOrdinal("first_name")), LastName = reader.GetString(reader.GetOrdinal("last_name")),
+            Phone = SqlExecution.NullableString(reader, "phone"), Email = SqlExecution.NullableString(reader, "email"), Company = SqlExecution.NullableString(reader, "company"),
+            VisitorTypeId = SqlExecution.NullableInt64(reader, "visitor_type_id"), IsActive = reader.GetBoolean(reader.GetOrdinal("is_active")),
+            CreatedAt = SqlExecution.UtcDateTime(reader, "created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "updated_at")
+        };
+        if (visitor.VisitorTypeId is not null && !reader.IsDBNull(reader.GetOrdinal("type_id")))
+        {
+            visitor.VisitorType = new VisitorType
+            {
+                Id = reader.GetInt64(reader.GetOrdinal("type_id")), Code = reader.GetString(reader.GetOrdinal("type_code")),
+                Name = reader.GetString(reader.GetOrdinal("type_name")), Description = SqlExecution.NullableString(reader, "type_description"),
+                IsActive = reader.GetBoolean(reader.GetOrdinal("type_is_active")), CreatedAt = SqlExecution.UtcDateTime(reader, "type_created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "type_updated_at")
+            };
+        }
+        return visitor;
+    }
+}

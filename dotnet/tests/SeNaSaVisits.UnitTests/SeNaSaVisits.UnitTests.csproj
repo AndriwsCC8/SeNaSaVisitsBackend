@@ -17,8 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\SeNaSaVisits.API\SeNaSaVisits.API.csproj" />
     <ProjectReference Include="..\..\src\SeNaSaVisits.Domain\SeNaSaVisits.Domain.csproj" />
     <ProjectReference Include="..\..\src\SeNaSaVisits.Application\SeNaSaVisits.Application.csproj" />
+    <ProjectReference Include="..\..\src\SeNaSaVisits.Infrastructure\SeNaSaVisits.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -9,3 +9,5 @@ public sealed class ApplicationConflictException(string message) : ApplicationEx
 public sealed class ApplicationValidationException(string message) : ApplicationExceptionBase(message);
 
 public sealed class ApplicationForbiddenException(string message) : ApplicationExceptionBase(message);
+
+public sealed class ApplicationAuthenticationException(string message) : ApplicationExceptionBase(message);
