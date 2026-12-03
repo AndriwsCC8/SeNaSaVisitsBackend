@@ -128,7 +128,7 @@ Python se mantiene en **40 rutas**; .NET pasó de **25 a 31**; quedan **9** ruta
 Se añadió `VisitsController` en API, con `[Authorize]`, prefix `/api/visits`, OpenAPI responses y delegación exclusiva a `VisitManagementService`. No contiene SQL, consulta repositorios ni toma decisiones de estado/sucursal. Sus seis operaciones exactas, comprobadas por atributos, OpenAPI y el endpoint data source:
 
 | Método y path | Permiso Application | Éxito | Contrato |
-|---|---|---:|---|
+|---|--- |---:|---|
 | `GET /api/visits` | `VIEW_VISITS` BRANCH | 200 | `page=1`, `page_size=20` (1..100), `status?`, `visitor_id?`, `reason_id?`, `date_from?`, `date_to?`, `search<=100`; `PageResult<VisitDto>`. |
 | `GET /api/visits/{visit_id}` | `VIEW_VISITS` BRANCH | 200 | Visit DTO; 404 para inexistente/otra sucursal. |
 | `POST /api/visits` | `CREATE_VISIT` BRANCH | 201 | `visitor_id` y `reason_id` requeridos; `entry_at?`, `destination?`, `visited_person?`, `notes?`. Branch/actor solo de contexto confiable. |
@@ -150,12 +150,12 @@ Crear:
 
 ```json
 {
-	"visitor_id": 33,
-	"reason_id": 44,
-	"entry_at": "2026-12-03T08:30:00-04:00",
-	"destination": "Main entrance",
-	"visited_person": "Fictional Person",
-	"notes": "purpose"
+"visitor_id": 33,
+ "reason_id": 44,
+"entry_at": "2026-12-03T08:30:00-04:00",
+"destination": "Main entrance",
+"visited_person": "Fictional Person",
+"notes": "purpose"
 }
 ```
 
