@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using SeNaSaVisits.Application.Common;
+using SeNaSaVisits.Domain.Exceptions;
 
 namespace SeNaSaVisits.API.Middleware;
 
@@ -29,6 +30,10 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
             await WriteErrorAsync(context, StatusCodes.Status409Conflict, exception.Message).ConfigureAwait(false);
         }
         catch (ApplicationValidationException exception)
+        {
+            await WriteErrorAsync(context, StatusCodes.Status422UnprocessableEntity, exception.Message).ConfigureAwait(false);
+        }
+        catch (DomainRuleViolationException exception)
         {
             await WriteErrorAsync(context, StatusCodes.Status422UnprocessableEntity, exception.Message).ConfigureAwait(false);
         }

@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Domain.Entities;
+using SeNaSaVisits.Domain.Enums;
 using SeNaSaVisits.Domain.ValueObjects;
 
 namespace SeNaSaVisits.Infrastructure.Persistence;
@@ -11,6 +12,8 @@ public sealed class SqlVisitRepository(
     ISqlTransactionAccessor accessor,
     IVisitorRepository visitors) : IVisitRepository, IVisitReferenceReader
 {
+    internal const int ConditionalUpdateConflictErrorNumber = 51001;
+
     private const string Select = """
         SELECT v.id,v.visitor_id,v.branch_id,v.registered_by_user_id,v.entry_at,v.exit_at,v.reason_id,
                v.destination,v.visited_person,v.status,v.notes,v.completed_by_user_id,v.cancelled_by_user_id,
@@ -36,9 +39,26 @@ public sealed class SqlVisitRepository(
         LEFT JOIN users xb ON xb.id=v.cancelled_by_user_id
         """;
 
+    internal static string ProtectedSelectSql =>
+        Select.Replace("FROM visits v", "FROM visits v WITH (UPDLOCK, HOLDLOCK)", StringComparison.Ordinal)
+        + " WHERE v.id=@id AND v.branch_id=@branch_id;";
+
+    internal const string ConditionalUpdateSql =
+        "DECLARE @updated TABLE (id BIGINT NOT NULL); UPDATE visits SET entry_at=@entry_at,exit_at=@exit_at,reason_id=@reason_id,destination=@destination,visited_person=@visited_person,status=@status,notes=@notes,completed_by_user_id=@completed_by,cancelled_by_user_id=@cancelled_by,cancelled_at=@cancelled_at,cancellation_reason=@cancellation_reason,updated_at=@updated_at OUTPUT INSERTED.id INTO @updated(id) WHERE id=@id AND branch_id=@branch_id AND status=@expected_status; IF NOT EXISTS (SELECT 1 FROM @updated WHERE id=@id) THROW 51001, 'Visit conditional update conflict.', 1;";
+
     public async Task<Visit?> GetInBranchAsync(long visitId, long branchId, CancellationToken cancellationToken)
     {
         var rows = await QueryAsync($"{Select} WHERE v.id=@id AND v.branch_id=@branch_id;", [SqlExecution.Parameter("@id", SqlDbType.BigInt, visitId), SqlExecution.Parameter("@branch_id", SqlDbType.BigInt, branchId)], cancellationToken).ConfigureAwait(false);
+        return rows.SingleOrDefault();
+    }
+
+    public async Task<Visit?> GetForUpdateInBranchAsync(
+        long visitId, long branchId, IApplicationTransaction transaction, CancellationToken cancellationToken)
+    {
+        var scope = RequireScope(transaction);
+        var rows = await QueryAsync(ProtectedSelectSql,
+            [SqlExecution.Parameter("@id", SqlDbType.BigInt, visitId), SqlExecution.Parameter("@branch_id", SqlDbType.BigInt, branchId)],
+            cancellationToken, scope).ConfigureAwait(false);
         return rows.SingleOrDefault();
     }
 
@@ -76,8 +96,26 @@ public sealed class SqlVisitRepository(
         visit.Id = await ExecuteScalarIdAsync(sql, Parameters(visit), cancellationToken).ConfigureAwait(false);
     }
 
-    public Task SaveChangesAsync(Visit visit, CancellationToken cancellationToken) =>
-        ExecuteAsync("UPDATE visits SET entry_at=@entry_at,exit_at=@exit_at,reason_id=@reason_id,destination=@destination,visited_person=@visited_person,status=@status,notes=@notes,completed_by_user_id=@completed_by,cancelled_by_user_id=@cancelled_by,cancelled_at=@cancelled_at,cancellation_reason=@cancellation_reason,updated_at=@updated_at WHERE id=@id;", Parameters(visit, true), cancellationToken);
+    public async Task<bool> SaveChangesAsync(
+        Visit visit, VisitStatus expectedStatus, IApplicationTransaction transaction, CancellationToken cancellationToken)
+    {
+        var scope = RequireScope(transaction);
+        try
+        {
+            await SqlExecution.WithConnectionAsync(factory, accessor, scope, async (connection, dbTransaction) =>
+            {
+                await using var command = SqlExecution.Command(connection, dbTransaction, ConditionalUpdateSql,
+                    ConditionalUpdateParameters(visit, expectedStatus));
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                return true;
+            }, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (SqlException exception) when (exception.Number == ConditionalUpdateConflictErrorNumber)
+        {
+            return false;
+        }
+    }
 
     public Task<Visitor?> GetVisitorAsync(long visitorId, CancellationToken cancellationToken) => visitors.GetByIdAsync(visitorId, cancellationToken);
 
@@ -122,8 +160,9 @@ public sealed class SqlVisitRepository(
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<IReadOnlyList<Visit>> QueryAsync(string sql, SqlParameter[] parameters, CancellationToken cancellationToken) =>
-        await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+    private async Task<IReadOnlyList<Visit>> QueryAsync(string sql, SqlParameter[] parameters, CancellationToken cancellationToken,
+        IApplicationTransaction? explicitScope = null) =>
+        await SqlExecution.WithConnectionAsync(factory, accessor, explicitScope, async (connection, transaction) =>
         {
             await using var command = SqlExecution.Command(connection, transaction, sql, parameters);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -131,6 +170,14 @@ public sealed class SqlVisitRepository(
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) rows.Add(Map(reader));
             return (IReadOnlyList<Visit>)rows;
         }, cancellationToken).ConfigureAwait(false);
+
+    private static ISqlTransactionScope RequireScope(IApplicationTransaction transaction)
+    {
+        if (transaction is not SqlServerTransactionScope scope)
+            throw new InvalidOperationException("A valid SQL Server transaction scope is required for visit mutations.");
+        scope.ThrowIfUsable();
+        return scope;
+    }
 
     private async Task<long> ExecuteScalarIdAsync(string sql, SqlParameter[] parameters, CancellationToken cancellationToken) =>
         await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
@@ -146,7 +193,7 @@ public sealed class SqlVisitRepository(
             return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
 
-    private static SqlParameter[] Parameters(Visit visit, bool includeId = false) =>
+    private static SqlParameter[] Parameters(Visit visit) =>
     [
         SqlExecution.Parameter("@id", SqlDbType.BigInt, visit.Id), SqlExecution.Parameter("@visitor_id", SqlDbType.BigInt, visit.VisitorId), SqlExecution.Parameter("@branch_id", SqlDbType.BigInt, visit.BranchId),
         SqlExecution.Parameter("@registered_by", SqlDbType.BigInt, visit.RegisteredByUserId), SqlExecution.Parameter("@entry_at", SqlDbType.DateTime2, visit.EntryAt), SqlExecution.Parameter("@exit_at", SqlDbType.DateTime2, visit.ExitAt),
@@ -155,6 +202,9 @@ public sealed class SqlVisitRepository(
         SqlExecution.Parameter("@cancelled_by", SqlDbType.BigInt, visit.CancelledByUserId), SqlExecution.Parameter("@cancelled_at", SqlDbType.DateTime2, visit.CancelledAt), SqlExecution.Parameter("@cancellation_reason", SqlDbType.NVarChar, visit.CancellationReason, 500),
         SqlExecution.Parameter("@created_at", SqlDbType.DateTime2, visit.CreatedAt), SqlExecution.Parameter("@updated_at", SqlDbType.DateTime2, visit.UpdatedAt)
     ];
+
+    internal static SqlParameter[] ConditionalUpdateParameters(Visit visit, VisitStatus expectedStatus) =>
+        Parameters(visit).Concat([SqlExecution.Parameter("@expected_status", SqlDbType.NVarChar, Status(expectedStatus), 30)]).ToArray();
 
     private static Visit Map(SqlDataReader reader)
     {

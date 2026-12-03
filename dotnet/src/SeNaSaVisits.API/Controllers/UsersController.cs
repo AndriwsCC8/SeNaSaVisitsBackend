@@ -4,6 +4,7 @@ using SeNaSaVisits.Application.Common;
 using SeNaSaVisits.Application.DTOs;
 using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Application.Services;
+using SeNaSaVisits.API.DTOs;
 
 namespace SeNaSaVisits.API.Controllers;
 
@@ -37,8 +38,8 @@ public sealed class UsersController(UserManagementService users) : ControllerBas
     }
 
     [HttpPatch("{userId:long}")]
-    public async Task<ActionResult<UserDto>> Update(long userId, UserUpdateRequest request, CancellationToken cancellationToken) =>
-        Ok(await users.UpdateAsync(userId, request, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<UserDto>> Update(long userId, UserUpdateHttpRequest request, CancellationToken cancellationToken) =>
+        Ok(await users.UpdateAsync(userId, request.ToApplicationRequest(), AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
 
     [HttpPost("{userId:long}/activate")]
     public async Task<ActionResult<UserDto>> Activate(long userId, CancellationToken cancellationToken) =>

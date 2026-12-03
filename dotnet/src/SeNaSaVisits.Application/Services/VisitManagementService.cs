@@ -92,31 +92,35 @@ public sealed class VisitManagementService(
     {
         var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
-        var visit = await GetVisit(visitId, context.BranchId, cancellationToken).ConfigureAwait(false);
-        if (visit.Status != VisitStatus.Active) throw new ApplicationConflictException("Only active visits can be modified.");
-        var oldValues = new Dictionary<string, object?>();
-        var newValues = new Dictionary<string, object?>();
-        if (request.ReasonId.IsSpecified)
+        var savedVisit = await transactions.ExecuteWithTransactionAsync(async (transaction, ct) =>
         {
-            if (request.ReasonId.Value is null) throw new ApplicationValidationException("reason_id cannot be null.");
-            var reason = await references.GetReasonAsync(request.ReasonId.Value.Value, cancellationToken).ConfigureAwait(false)
-                ?? throw new ApplicationNotFoundException("The requested visit reason does not exist.");
-            if (!reason.IsActive) throw new ApplicationValidationException("The requested visit reason is inactive.");
-            oldValues["reason_id"] = visit.ReasonId;
-            visit.ReasonId = reason.Id; visit.Reason = reason; newValues["reason_id"] = reason.Id;
-        }
-        ApplyTextUpdate(request.Destination, "destination", 200, value => visit.Destination = value, oldValues, newValues, visit.Destination);
-        ApplyTextUpdate(request.VisitedPerson, "visited_person", 200, value => visit.VisitedPerson = value, oldValues, newValues, visit.VisitedPerson);
-        ApplyTextUpdate(request.Notes, "notes", 1000, value => visit.Notes = value, oldValues, newValues, visit.Notes);
-        visit.UpdatedAt = Now();
-        await transactions.ExecuteAsync(async ct =>
-        {
-            await visits.SaveChangesAsync(visit, ct).ConfigureAwait(false);
+            var visit = await GetVisitForUpdate(visitId, context.BranchId, transaction, ct).ConfigureAwait(false);
+            await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", visit.BranchId, ct).ConfigureAwait(false);
+            if (visit.Status != VisitStatus.Active) throw new ApplicationConflictException("Only active visits can be modified.");
+            var expectedStatus = visit.Status;
+            var oldValues = new Dictionary<string, object?>();
+            var newValues = new Dictionary<string, object?>();
+            if (request.ReasonId.IsSpecified)
+            {
+                if (request.ReasonId.Value is null) throw new ApplicationValidationException("reason_id cannot be null.");
+                var reason = await references.GetReasonAsync(request.ReasonId.Value.Value, ct).ConfigureAwait(false)
+                    ?? throw new ApplicationNotFoundException("The requested visit reason does not exist.");
+                if (!reason.IsActive) throw new ApplicationValidationException("The requested visit reason is inactive.");
+                oldValues["reason_id"] = visit.ReasonId;
+                visit.ReasonId = reason.Id; visit.Reason = reason; newValues["reason_id"] = reason.Id;
+            }
+            ApplyTextUpdate(request.Destination, "destination", 200, value => visit.Destination = value, oldValues, newValues, visit.Destination);
+            ApplyTextUpdate(request.VisitedPerson, "visited_person", 200, value => visit.VisitedPerson = value, oldValues, newValues, visit.VisitedPerson);
+            ApplyTextUpdate(request.Notes, "notes", 1000, value => visit.Notes = value, oldValues, newValues, visit.Notes);
+            visit.UpdatedAt = Now();
+            if (!await visits.SaveChangesAsync(visit, expectedStatus, transaction, ct).ConfigureAwait(false))
+                throw new ApplicationConflictException("The visit changed while the operation was being processed.");
             await audit.RecordAsync(currentUser.UserId, "UPDATE_VISIT", "Visit", visit.Id, visit.BranchId,
-                oldValues: oldValues, newValues: newValues, context: auditContext, cancellationToken: ct).ConfigureAwait(false);
-            return true;
+                oldValues: oldValues, newValues: newValues, context: auditContext, transaction: transaction,
+                cancellationToken: ct).ConfigureAwait(false);
+            return visit;
         }, cancellationToken).ConfigureAwait(false);
-        return VisitDtoMapper.ToDto(await GetVisit(visitId, context.BranchId, cancellationToken).ConfigureAwait(false));
+        return VisitDtoMapper.ToDto(savedVisit);
     }
 
     public async Task<VisitDto> CompleteAsync(long visitId, VisitCompleteRequest request,
@@ -124,22 +128,25 @@ public sealed class VisitManagementService(
     {
         var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
-        var visit = await GetVisit(visitId, context.BranchId, cancellationToken).ConfigureAwait(false);
-        if (visit.Status != VisitStatus.Active) throw new ApplicationConflictException("Only active visits can be completed.");
-        var exitAt = request.ExitAt is null ? Now() : ApplicationTime.ToUtc(request.ExitAt.Value);
-        visit.Complete(currentUser.UserId, exitAt);
-        visit.CompletedBy = await ResolveUser(currentUser.UserId, cancellationToken).ConfigureAwait(false);
-        visit.UpdatedAt = Now();
-        await transactions.ExecuteAsync(async ct =>
+        var savedVisit = await transactions.ExecuteWithTransactionAsync(async (transaction, ct) =>
         {
-            await visits.SaveChangesAsync(visit, ct).ConfigureAwait(false);
+            var visit = await GetVisitForUpdate(visitId, context.BranchId, transaction, ct).ConfigureAwait(false);
+            await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", visit.BranchId, ct).ConfigureAwait(false);
+            if (visit.Status != VisitStatus.Active) throw new ApplicationConflictException("Only active visits can be completed.");
+            var expectedStatus = visit.Status;
+            var exitAt = request.ExitAt is null ? Now() : ApplicationTime.ToUtc(request.ExitAt.Value);
+            visit.Complete(currentUser.UserId, exitAt);
+            visit.CompletedBy = await ResolveUser(currentUser.UserId, ct).ConfigureAwait(false);
+            visit.UpdatedAt = Now();
+            if (!await visits.SaveChangesAsync(visit, expectedStatus, transaction, ct).ConfigureAwait(false))
+                throw new ApplicationConflictException("The visit changed while the operation was being processed.");
             await audit.RecordAsync(currentUser.UserId, "CHECKOUT_VISIT", "Visit", visit.Id, visit.BranchId,
                 oldValues: new Dictionary<string, object?> { ["status"] = "ACTIVE" },
                 newValues: new Dictionary<string, object?> { ["status"] = "COMPLETED", ["exit_at"] = exitAt },
-                context: auditContext, cancellationToken: ct).ConfigureAwait(false);
-            return true;
+                context: auditContext, transaction: transaction, cancellationToken: ct).ConfigureAwait(false);
+            return visit;
         }, cancellationToken).ConfigureAwait(false);
-        return VisitDtoMapper.ToDto(await GetVisit(visitId, context.BranchId, cancellationToken).ConfigureAwait(false));
+        return VisitDtoMapper.ToDto(savedVisit);
     }
 
     public async Task<VisitDto> CancelAsync(long visitId, VisitCancelRequest request,
@@ -148,29 +155,42 @@ public sealed class VisitManagementService(
         var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
         InputValidators.StringLength(request.CancellationReason, "cancellation_reason", 1, 500);
-        var visit = await GetVisit(visitId, context.BranchId, cancellationToken).ConfigureAwait(false);
-        if (visit.Status != VisitStatus.Active) throw new ApplicationConflictException("Only active visits can be cancelled.");
-        var now = Now();
-        visit.Cancel(currentUser.UserId, now, request.CancellationReason);
-        visit.CancelledBy = await ResolveUser(currentUser.UserId, cancellationToken).ConfigureAwait(false);
-        visit.UpdatedAt = now;
-        await transactions.ExecuteAsync(async ct =>
+        var savedVisit = await transactions.ExecuteWithTransactionAsync(async (transaction, ct) =>
         {
-            await visits.SaveChangesAsync(visit, ct).ConfigureAwait(false);
+            var visit = await GetVisitForUpdate(visitId, context.BranchId, transaction, ct).ConfigureAwait(false);
+            await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", visit.BranchId, ct).ConfigureAwait(false);
+            if (visit.Status != VisitStatus.Active) throw new ApplicationConflictException("Only active visits can be cancelled.");
+            var expectedStatus = visit.Status;
+            var now = Now();
+            visit.Cancel(currentUser.UserId, now, request.CancellationReason);
+            visit.CancelledBy = await ResolveUser(currentUser.UserId, ct).ConfigureAwait(false);
+            visit.UpdatedAt = now;
+            if (!await visits.SaveChangesAsync(visit, expectedStatus, transaction, ct).ConfigureAwait(false))
+                throw new ApplicationConflictException("The visit changed while the operation was being processed.");
             await audit.RecordAsync(currentUser.UserId, "CANCEL_VISIT", "Visit", visit.Id, visit.BranchId,
                 oldValues: new Dictionary<string, object?> { ["status"] = "ACTIVE" },
                 newValues: new Dictionary<string, object?>
                 {
                     ["status"] = "CANCELLED", ["cancelled_at"] = now, ["cancellation_reason"] = visit.CancellationReason
-                }, context: auditContext, cancellationToken: ct).ConfigureAwait(false);
-            return true;
+                }, context: auditContext, transaction: transaction, cancellationToken: ct).ConfigureAwait(false);
+            return visit;
         }, cancellationToken).ConfigureAwait(false);
-        return VisitDtoMapper.ToDto(await GetVisit(visitId, context.BranchId, cancellationToken).ConfigureAwait(false));
+        return VisitDtoMapper.ToDto(savedVisit);
     }
 
     private async Task<Visit> GetVisit(long visitId, long branchId, CancellationToken cancellationToken) =>
         await visits.GetInBranchAsync(visitId, branchId, cancellationToken).ConfigureAwait(false)
         ?? throw new ApplicationNotFoundException("The requested visit does not exist.");
+
+    private async Task<Visit> GetVisitForUpdate(long visitId, long branchId, IApplicationTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var visit = await visits.GetForUpdateInBranchAsync(visitId, branchId, transaction, cancellationToken).ConfigureAwait(false)
+            ?? throw new ApplicationNotFoundException("The requested visit does not exist.");
+        if (visit.BranchId != branchId)
+            throw new ApplicationNotFoundException("The requested visit does not exist.");
+        return visit;
+    }
 
     private async Task<Branch> ResolveBranch(long branchId, CancellationToken cancellationToken) =>
         (await references.GetBranchAsync(branchId, cancellationToken).ConfigureAwait(false))

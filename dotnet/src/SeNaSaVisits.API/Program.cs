@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using SeNaSaVisits.API.Middleware;
 using SeNaSaVisits.API.Security;
+using SeNaSaVisits.API.DTOs;
 using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Application.Services;
 using SeNaSaVisits.Infrastructure.Configuration;
@@ -14,8 +15,17 @@ var builder = WebApplication.CreateBuilder(args);
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
 jwtOptions.Validate();
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+ValidateCorsOrigins(allowedOrigins);
 
 builder.Services.AddSeNaSaInfrastructure(builder.Configuration);
+builder.Services.AddCors(options => options.AddPolicy("FrontendOrigins", policy =>
+{
+    if (allowedOrigins.Length == 0) return;
+    policy.WithOrigins(allowedOrigins)
+        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+        .WithHeaders("Authorization", "Content-Type");
+}));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
@@ -23,8 +33,12 @@ builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<BranchAccessService>();
 builder.Services.AddScoped<PermissionService>();
+builder.Services.AddScoped<IPermissionEvaluator>(provider => provider.GetRequiredService<PermissionService>());
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<UserManagementService>();
+builder.Services.AddScoped<VisitorManagementService>();
+builder.Services.AddScoped<VisitorManagementService>();
+builder.Services.AddScoped<VisitManagementService>();
 builder.Services.AddControllers()
     .ConfigureApiBehaviorOptions(options =>
         options.InvalidModelStateResponseFactory = context =>
@@ -32,7 +46,7 @@ builder.Services.AddControllers()
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options => options.SchemaFilter<VisitRequestSchemaFilter>());
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -65,6 +79,8 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+app.UseRouting();
+app.UseCors("FrontendOrigins");
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -79,3 +95,17 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+static void ValidateCorsOrigins(IEnumerable<string> origins)
+{
+    foreach (var origin in origins)
+    {
+        if (string.IsNullOrWhiteSpace(origin) || origin.Contains('*', StringComparison.Ordinal) ||
+            !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+            uri.AbsolutePath != "/" || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+            throw new InvalidOperationException("Cors:AllowedOrigins contains an invalid origin.");
+    }
+}
+
+public partial class Program;

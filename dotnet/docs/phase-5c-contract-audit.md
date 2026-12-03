@@ -252,3 +252,32 @@ Orden recomendado: 5C.1, 5C.2, 5C.3, 5C.4, 5C.5 y 5C.6. Catálogos son referenci
 - Migraciones/scripts ejecutados: no.
 - Cambios locales previos: conservados íntegramente.
 - Fase 5C.1: no iniciada.
+
+## 9. Actualización de cobertura posterior a Fase 5C.0
+
+Este apartado conserva la fotografía de auditoría de §8 como estado histórico de 2026-11-11. Tras las subfases posteriores, la cobertura HTTP observada en el código es:
+
+- Python: **40 rutas** (39 `/api` + raíz).
+- .NET: **25 rutas** (24 `/api` + raíz): autenticación 2, catálogos 5, usuarios/asignaciones 10, visitantes 6, health 1 y raíz 1.
+- Pendientes nominales: **15 rutas**: diagnóstico auth permissions 1, health DB 1, visitas 6, auditoría de consulta 1, dashboard 4 y reportes 2.
+
+Fase 5C.1 implementó cinco consultas de catálogos; Fase 5C.2 implementó diez operaciones de usuarios/asignaciones; Fase 5C.3 implementó las seis operaciones de visitantes. La existencia de rutas no certifica compatibilidad de datos ni persistencia real.
+
+Fase 5C.3 recibió **GO offline condicional**. Su detalle, privacidad, normalización, pruebas y diferencias deliberadas con Python están en `phase-5c3-visitors.md`. SQL Server no fue utilizado; las pruebas siguen siendo offline.
+
+## 10. Actualización de cobertura posterior a Fase 5C.4 HTTP
+
+Este apartado actualiza la fotografía histórica de §9 sin eliminarla. La reanudación autorizada de Fase 5C.4 añadió exclusivamente las seis rutas de visitas:
+
+| Método | Ruta .NET | Permiso | Application |
+|---|---|---|---|
+| GET | `/api/visits` | `VIEW_VISITS` BRANCH | `VisitManagementService.SearchAsync` |
+| GET | `/api/visits/{visit_id}` | `VIEW_VISITS` BRANCH | `VisitManagementService.GetAsync` |
+| POST | `/api/visits` | `CREATE_VISIT` BRANCH | `VisitManagementService.CreateAsync` |
+| PATCH | `/api/visits/{visit_id}` | `UPDATE_VISIT` BRANCH | `VisitManagementService.UpdateAsync` |
+| POST | `/api/visits/{visit_id}/complete` | `UPDATE_VISIT` BRANCH | `VisitManagementService.CompleteAsync` |
+| POST | `/api/visits/{visit_id}/cancel` | `UPDATE_VISIT` BRANCH | `VisitManagementService.CancelAsync` |
+
+Conteo comprobado contra `EndpointDataSource`, no inferido únicamente de archivos: Python **40**; .NET **31**; pendientes **9**: diagnóstico auth permissions (1), health DB (1), auditoría de consulta (1), dashboard (4), reportes (2). Los paths `visit_id` siguen el contrato Python; filtros de lista no aceptan branch como forma de ampliar el scope.
+
+La superficie incluye JWT/ActiveUser existente, DTO HTTP estricto snake_case, PATCH con presencia diferenciada, Swagger, aislamiento de branch y pruebas reales de pipeline con `WebApplicationFactory`; el informe completo está en `phase-5c4-visits.md`. Se ejecutaron 171 pruebas finales (171 aprobadas, 0 fallidas, 0 omitidas), build correcto y auditoría NuGet sin vulnerabilidades reportadas. No se conectó SQL Server ni se ejecutaron scripts/migraciones; la concurrencia SQL Server sigue sin certificación. Fase 5C.5 no iniciada.

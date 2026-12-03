@@ -87,13 +87,15 @@ public sealed class VisitApplicationTests
         private Visit? Current => Added ?? existing;
         public Task<Visit?> GetInBranchAsync(long visitId, long branchId, CancellationToken cancellationToken) =>
             Task.FromResult(Current is { } visit && visit.Id == visitId && visit.BranchId == branchId ? visit : null);
+        public Task<Visit?> GetForUpdateInBranchAsync(long visitId, long branchId, IApplicationTransaction transaction, CancellationToken cancellationToken) =>
+            GetInBranchAsync(visitId, branchId, cancellationToken);
         public Task<(IReadOnlyList<Visit> Items, int Total)> SearchInBranchAsync(VisitSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken)
         {
             SearchCriteria = criteria;
             return Task.FromResult<(IReadOnlyList<Visit>, int)>((Current is null ? [] : [Current], Current is null ? 0 : 1));
         }
         public Task AddAsync(Visit visit, CancellationToken cancellationToken) { visit.Id = 10; Added = visit; return Task.CompletedTask; }
-        public Task SaveChangesAsync(Visit visit, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<bool> SaveChangesAsync(Visit visit, VisitStatus expectedStatus, IApplicationTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     private sealed class FakeReferences : IVisitReferenceReader
