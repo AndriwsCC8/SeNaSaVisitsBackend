@@ -1,40 +1,90 @@
 # Auditoría técnica y plan de migración a .NET
 
-Auditoría histórica de la implementación anterior. Para la operación actual consulta el [README .NET](../README.md).
+Auditoría histórica de la implementación anterior. Para la operación actual
+consulta el [README .NET](../README.md).
 
 **Proyecto:** SeNaSaVisitsBackend  
-**Alcance:** Fase 0 — inspección y planificación, sin migración de código ni de datos  
+**Alcance:** Fase 0 — inspección y planificación, sin migración de código ni de
+datos\
 **Fecha de auditoría:** 2026-11-05  
 **Repositorio y rama inspeccionados:** `AndriwsCC8/SeNaSaVisitsBackend`, `main`
 
 ## 1. Resumen ejecutivo
 
-El repositorio contiene una API FastAPI con funcionalidades sustanciales de autenticación, autorización, sucursales, usuarios, visitantes, visitas, auditoría, catálogos, dashboard y reportes. La inspección del código confirma **39 rutas de API bajo `/api` y una ruta raíz (`/`), para 40 endpoints definidos por la aplicación**. La metadata ORM y las revisiones de Alembic contienen las **15 entidades aprobadas**.
+El repositorio contiene una API FastAPI con funcionalidades sustanciales de
+autenticación, autorización, sucursales, usuarios, visitantes, visitas,
+auditoría, catálogos, dashboard y reportes. La inspección del código confirma
+**39 rutas de API bajo `/api` y una ruta raíz (`/`), para 40 endpoints definidos
+por la aplicación**. La metadata ORM y las revisiones de Alembic contienen las
+**15 entidades aprobadas**.
 
-La suite se ejecutó en este entorno: **278 pruebas aprobadas, 0 fallidas**, en 6.60 segundos; pytest reportó 18 advertencias de dependencias/llaves de prueba. La infraestructura de pruebas usa SQLite en memoria y/o dobles de prueba. Esto **no valida comportamiento real de SQL Server**. No se conectó a la base de datos; se desconoce su revisión aplicada, datos y posible deriva respecto del esquema versionado.
+La suite se ejecutó en este entorno: **278 pruebas aprobadas, 0 fallidas**, en
+6.60 segundos; pytest reportó 18 advertencias de dependencias/llaves de prueba.
+La infraestructura de pruebas usa SQLite en memoria y/o dobles de prueba. Esto
+**no valida comportamiento real de SQL Server**. No se conectó a la base de
+datos; se desconoce su revisión aplicada, datos y posible deriva respecto del
+esquema versionado.
 
-La arquitectura real está organizada por carpetas de dominio, aplicación, infraestructura y API, pero no completa la inversión de dependencias que promete el README: los servicios de aplicación consultan directamente modelos SQLAlchemy y las carpetas de interfaces/repositorios de dominio e infraestructura no contienen implementaciones sustantivas. La migración puede establecer Clean Architecture de forma efectiva sin alterar reglas ni contratos.
+La arquitectura real está organizada por carpetas de dominio, aplicación,
+infraestructura y API, pero no completa la inversión de dependencias que promete
+el README: los servicios de aplicación consultan directamente modelos SQLAlchemy
+y las carpetas de interfaces/repositorios de dominio e infraestructura no
+contienen implementaciones sustantivas. La migración puede establecer Clean
+Architecture de forma efectiva sin alterar reglas ni contratos.
 
-Se encontró una contradicción funcional/documental importante: `normalize_identification` elimina espacios y convierte a mayúsculas, pero **conserva guiones**. Dos documentos indican eliminación de guiones. Asimismo, el informe antiguo de compatibilidad del frontend señala que la búsqueda por teléfono/correo no está protegida, mientras que el servicio actual y las pruebas sí restringen esa búsqueda con `VIEW_VISITOR_CONTACT`.
+Se encontró una contradicción funcional/documental importante:
+`normalize_identification` elimina espacios y convierte a mayúsculas, pero
+**conserva guiones**. Dos documentos indican eliminación de guiones. Asimismo,
+el informe antiguo de compatibilidad del frontend señala que la búsqueda por
+teléfono/correo no está protegida, mientras que el servicio actual y las pruebas
+sí restringen esa búsqueda con `VIEW_VISITOR_CONTACT`.
 
-El único SDK .NET instalado detectado es **10.0.400** y no existe `global.json` en la raíz inspeccionada. Se recomienda evaluar **.NET 10 LTS** como destino inicial, sujeto a confirmar el estándar y ciclo de soporte institucional. La elección de versión y paquetes se debe cerrar antes de crear proyectos en la Fase 1.
+El único SDK .NET instalado detectado es **10.0.400** y no existe `global.json`
+en la raíz inspeccionada. Se recomienda evaluar **.NET 10 LTS** como destino
+inicial, sujeto a confirmar el estándar y ciclo de soporte institucional. La
+elección de versión y paquetes se debe cerrar antes de crear proyectos en la
+Fase 1.
 
-**Conclusión:** el backend Python sirve como referencia funcional y contractual, pero no se deben inferir compatibilidad de SQL Server ni estado de producción a partir de las pruebas SQLite o de documentos históricos. La migración debe preservar las tablas y contratos, validar explícitamente SQL Server y mantener una sola implementación productiva al final.
+**Conclusión:** el backend Python sirve como referencia funcional y contractual,
+pero no se deben inferir compatibilidad de SQL Server ni estado de producción a
+partir de las pruebas SQLite o de documentos históricos. La migración debe
+preservar las tablas y contratos, validar explícitamente SQL Server y mantener
+una sola implementación productiva al final.
 
 ## 2. Alcance, método y límites de verificación
 
-Se inspeccionaron los archivos reales de `main.py`, `app/` (API, dependencias, servicios, DTO, validadores, core, sesión y modelos), las revisiones Alembic, las pruebas, `requirements.txt`, scripts y documentación existente. Se ejecutó la suite existente con el intérprete `.venv` seleccionado y se consultó la instalación local del SDK .NET.
+Se inspeccionaron los archivos reales de `main.py`, `app/` (API, dependencias,
+servicios, DTO, validadores, core, sesión y modelos), las revisiones Alembic,
+las pruebas, `requirements.txt`, scripts y documentación existente. Se ejecutó
+la suite existente con el intérprete `.venv` seleccionado y se consultó la
+instalación local del SDK .NET.
 
-No se inspeccionó el repositorio del frontend React; por ello la compatibilidad descrita se refiere a los contratos del backend/documentación y no a una comparación con pantallas o llamadas reales del cliente. No se leyeron secretos ni archivos `.env` con valores locales. No se ejecutó la aplicación, una migración, un seed, ni una consulta a SQL Server. La revisión de Alembic describe exclusivamente archivos del repositorio.
+No se inspeccionó el repositorio del frontend React; por ello la compatibilidad
+descrita se refiere a los contratos del backend/documentación y no a una
+comparación con pantallas o llamadas reales del cliente. No se leyeron secretos
+ni archivos `.env` con valores locales. No se ejecutó la aplicación, una
+migración, un seed, ni una consulta a SQL Server. La revisión de Alembic
+describe exclusivamente archivos del repositorio.
 
 ## 3. Arquitectura actual de Python
 
 ### 3.1 Inicio y configuración
 
-- `main.py` crea FastAPI, instala CORS y manejadores globales de excepciones, registra el router API bajo el prefijo configurable (por defecto `/api`) y define `GET /`.
-- `app/core/config.py` carga `Settings` desde `.env` y `.env.local`: nombre de servicio, entorno, prefijo API, `DATABASE_URL`, clave/algoritmo JWT, expiración, orígenes CORS y credenciales CORS. Rechaza `*` en CORS; advierte si la clave HS256 tiene menos de 32 caracteres y, en producción, impide ese valor.
-- `app/infrastructure/database/session.py` configura SQLAlchemy; la configuración documentada usa SQL Server vía PyODBC. `migrations/env.py` obtiene conexión desde `Settings` y registra los modelos antes de exponer metadata a Alembic.
-- `app/api/middleware/` no presenta middleware de aplicación sustantivo en el árbol inspeccionado. Los errores transversales se registran en `app/core/exceptions.py`.
+- `main.py` crea FastAPI, instala CORS y manejadores globales de excepciones,
+  registra el router API bajo el prefijo configurable (por defecto `/api`) y
+  define `GET /`.
+- `app/core/config.py` carga `Settings` desde `.env` y `.env.local`: nombre de
+  servicio, entorno, prefijo API, `DATABASE_URL`, clave/algoritmo JWT,
+  expiración, orígenes CORS y credenciales CORS. Rechaza `*` en CORS; advierte
+  si la clave HS256 tiene menos de 32 caracteres y, en producción, impide ese
+  valor.
+- `app/infrastructure/database/session.py` configura SQLAlchemy; la
+  configuración documentada usa SQL Server vía PyODBC. `migrations/env.py`
+  obtiene conexión desde `Settings` y registra los modelos antes de exponer
+  metadata a Alembic.
+- `app/api/middleware/` no presenta middleware de aplicación sustantivo en el
+  árbol inspeccionado. Los errores transversales se registran en
+  `app/core/exceptions.py`.
 
 ### 3.2 Capas observadas y diferencia con el diseño declarado
 
@@ -49,7 +99,10 @@ No se inspeccionó el repositorio del frontend React; por ello la compatibilidad
 | `app/infrastructure/repositories`, `services`, `authentication` y `app/application/interfaces` | Directorios presentes, sin implementaciones sustantivas que materialicen la separación descrita en README. |
 | `app/core` | Configuración, seguridad transversal y excepciones. |
 
-Por tanto, el sistema es una aplicación FastAPI/SQLAlchemy organizada por capas, **no una implementación completa de Clean Architecture con dominio independiente**. El README describe una arquitectura objetivo más desacoplada que la que implementa actualmente el código.
+Por tanto, el sistema es una aplicación FastAPI/SQLAlchemy organizada por capas,
+**no una implementación completa de Clean Architecture con dominio
+independiente**. El README describe una arquitectura objetivo más desacoplada
+que la que implementa actualmente el código.
 
 ### 3.3 Dependencias actuales
 
@@ -71,7 +124,10 @@ Versiones fijadas en `requirements.txt`:
 | pytest | 9.1.1 |
 | httpx | 0.28.1 |
 
-Las advertencias de la ejecución actual incluyen deprecaciones de Starlette/httpx y advertencias de longitud de claves HMAC cortas **en algunos tests**; no son fallos de la suite. No se propone cambiar dependencias Python durante esta fase.
+Las advertencias de la ejecución actual incluyen deprecaciones de
+Starlette/httpx y advertencias de longitud de claves HMAC cortas **en algunos
+tests**; no son fallos de la suite. No se propone cambiar dependencias Python
+durante esta fase.
 
 ## 4. Inventario de funcionalidades
 
@@ -104,16 +160,36 @@ Las advertencias de la ejecución actual incluyen deprecaciones de Starlette/htt
 
 Se encontraron estos códigos y alcances. Deben conservarse literalmente al migrar:
 
-- `BRANCH`: `VIEW_VISITS`, `CREATE_VISIT`, `UPDATE_VISIT`, `DELETE_VISIT`, `VIEW_VISITORS`, `CREATE_VISITOR`, `UPDATE_VISITOR`, `VIEW_VISITOR_CONTACT`, `VIEW_REPORTS`.
-- `GLOBAL`: `MANAGE_USERS`, `ASSIGN_USER_BRANCH`, `MOVE_USER_BRANCH`, `VIEW_GLOBAL_REPORTS`, `VIEW_AUDIT_LOGS`, `MANAGE_BRANCHES`, `MANAGE_VISITOR_TYPES`, `MANAGE_VISIT_REASONS`.
+- `BRANCH`: `VIEW_VISITS`, `CREATE_VISIT`, `UPDATE_VISIT`, `DELETE_VISIT`,
+  `VIEW_VISITORS`, `CREATE_VISITOR`, `UPDATE_VISITOR`, `VIEW_VISITOR_CONTACT`,
+  `VIEW_REPORTS`.
+- `GLOBAL`: `MANAGE_USERS`, `ASSIGN_USER_BRANCH`, `MOVE_USER_BRANCH`,
+  `VIEW_GLOBAL_REPORTS`, `VIEW_AUDIT_LOGS`, `MANAGE_BRANCHES`,
+  `MANAGE_VISITOR_TYPES`, `MANAGE_VISIT_REASONS`.
 
-Los roles predefinidos son `SUPER_ADMIN`, `ADMIN`, `RECEPTIONIST` y `USER`. `SUPER_ADMIN` y `ADMIN` reciben el catálogo completo según el script. `RECEPTIONIST` recibe `VIEW_VISITS`, `CREATE_VISIT`, `VIEW_VISITORS`, `CREATE_VISITOR`, `UPDATE_VISITOR`; `USER` recibe `VIEW_VISITS`, `VIEW_VISITORS`. Por lo tanto, esos dos roles no reciben por defecto `UPDATE_VISIT`, `VIEW_REPORTS` ni `VIEW_VISITOR_CONTACT`. `DELETE_VISIT` está en catálogo sin ruta que lo use.
+Los roles predefinidos son `SUPER_ADMIN`, `ADMIN`, `RECEPTIONIST` y `USER`.
+`SUPER_ADMIN` y `ADMIN` reciben el catálogo completo según el script.
+`RECEPTIONIST` recibe `VIEW_VISITS`, `CREATE_VISIT`, `VIEW_VISITORS`,
+`CREATE_VISITOR`, `UPDATE_VISITOR`; `USER` recibe `VIEW_VISITS`,
+`VIEW_VISITORS`. Por lo tanto, esos dos roles no reciben por defecto
+`UPDATE_VISIT`, `VIEW_REPORTS` ni `VIEW_VISITOR_CONTACT`. `DELETE_VISIT` está en
+catálogo sin ruta que lo use.
 
 ## 5. Inventario de endpoints actuales
 
-El prefijo configurado por defecto es `/api`; se puede cambiar mediante configuración. Las rutas siguientes corresponden a declaraciones reales en `main.py` y `app/api/routes/`. Se cuentan solo rutas definidas por la aplicación: no se incluyen `/docs`, `/redoc` ni `/openapi.json` que proporciona FastAPI.
+El prefijo configurado por defecto es `/api`; se puede cambiar mediante
+configuración. Las rutas siguientes corresponden a declaraciones reales en
+`main.py` y `app/api/routes/`. Se cuentan solo rutas definidas por la
+aplicación: no se incluyen `/docs`, `/redoc` ni `/openapi.json` que proporciona
+FastAPI.
 
-**Convenciones HTTP:** si una ruta no indica otro resultado exitoso, devuelve `200`. Errores transversales aplicables cuando corresponda: `401` sin identidad válida, `403` sin permiso/alcance, `404` recurso ausente o fuera del ámbito, `409` conflicto, `422` validación. Los endpoints POST indicados como alta responden `201`. Los errores de validación propios de FastAPI/Pydantic pueden tener lista en `detail`, mientras los errores funcionales suelen usar cadena `detail`.
+**Convenciones HTTP:** si una ruta no indica otro resultado exitoso, devuelve
+`200`. Errores transversales aplicables cuando corresponda: `401` sin identidad
+válida, `403` sin permiso/alcance, `404` recurso ausente o fuera del ámbito,
+`409` conflicto, `422` validación. Los endpoints POST indicados como alta
+responden `201`. Los errores de validación propios de FastAPI/Pydantic pueden
+tener lista en `detail`, mientras los errores funcionales suelen usar cadena
+`detail`.
 
 ### 5.1 Raíz, salud y autenticación
 
@@ -136,7 +212,8 @@ El prefijo configurado por defecto es `/api`; se puede cambiar mediante configur
 | `GET /api/visit-reasons` | Query `include_inactive` (por defecto false) → lista `VisitReasonCatalogItem` | 200, 401, 403, 422 | Acceso BRANCH elegible o permiso global de gestión/reportes; inactivas requieren `MANAGE_VISIT_REASONS`. |
 | `GET /api/roles` | Sin parámetros → lista `RoleResponse` | 200, 401, 403 | `MANAGE_USERS` global; solo roles activos. |
 
-No existen endpoints de escritura para catálogos ni endpoint general `GET /api/permissions`. Los datos de referencia se cargan con script.
+No existen endpoints de escritura para catálogos ni endpoint general
+`GET /api/permissions`. Los datos de referencia se cargan con script.
 
 ### 5.3 Usuarios y asignaciones
 
@@ -153,7 +230,11 @@ No existen endpoints de escritura para catálogos ni endpoint general `GET /api/
 | `POST /api/users/{user_id}/transfer` | Path `user_id`, `UserTransferRequest` → `UserAssignmentResponse` | 200, 401, 403, 404, 409, 422 | `MOVE_USER_BRANCH` global; termina asignación anterior y crea la nueva en transacción. |
 | `GET /api/users/{user_id}/roles` | Path `user_id` → lista `RoleResponse` | 200, 401, 403, 404, 422 | `MANAGE_USERS` global; devuelve roles activos. |
 
-`UserCreate` requiere username, nombres y password; opcionalmente email, employee_code, role_code, branch_id y fecha de asignación. `UserUpdate` admite email, nombres, employee_code y role_code. La asignación acepta branch_id y fechas/motivo opcionales; transferencia acepta new_branch_id, effective_at y reason.
+`UserCreate` requiere username, nombres y password; opcionalmente email,
+employee_code, role_code, branch_id y fecha de asignación. `UserUpdate` admite
+email, nombres, employee_code y role_code. La asignación acepta branch_id y
+fechas/motivo opcionales; transferencia acepta new_branch_id, effective_at y
+reason.
 
 ### 5.4 Visitantes
 
@@ -166,7 +247,10 @@ No existen endpoints de escritura para catálogos ni endpoint general `GET /api/
 | `POST /api/visitors/{visitor_id}/activate` | Path `visitor_id`, sin DTO → `VisitorResponse` | 200, 401, 403, 404, 422 | `UPDATE_VISITOR`; activación lógica. |
 | `POST /api/visitors/{visitor_id}/deactivate` | Path `visitor_id`, sin DTO → `VisitorResponse` | 200, 401, 403, 404, 422 | `UPDATE_VISITOR`; desactivación lógica. |
 
-`branch_id` no aparece como autoridad en estas rutas: el contexto se obtiene del usuario. La búsqueda por teléfono/email solo participa cuando `VIEW_VISITOR_CONTACT` está autorizado en la sucursal. No se devuelve `identification_normalized`.
+`branch_id` no aparece como autoridad en estas rutas: el contexto se obtiene del
+usuario. La búsqueda por teléfono/email solo participa cuando
+`VIEW_VISITOR_CONTACT` está autorizado en la sucursal. No se devuelve
+`identification_normalized`.
 
 ### 5.5 Visitas
 
@@ -179,7 +263,8 @@ No existen endpoints de escritura para catálogos ni endpoint general `GET /api/
 | `POST /api/visits/{visit_id}/complete` | Path `visit_id`, `VisitCompleteRequest` → `VisitResponse` | 200, 401, 403, 404, 409, 422 | `UPDATE_VISIT`; solo `ACTIVE`; exit_at no puede preceder a entry_at. |
 | `POST /api/visits/{visit_id}/cancel` | Path `visit_id`, `VisitCancelRequest` → `VisitResponse` | 200, 401, 403, 404, 409, 422 | `UPDATE_VISIT`; solo `ACTIVE`; cancellation_reason requerido. |
 
-Rangos temporales: `date_from` inclusivo y `date_to` exclusivo. No hay eliminación física ni vuelta a `ACTIVE`.
+Rangos temporales: `date_from` inclusivo y `date_to` exclusivo. No hay
+eliminación física ni vuelta a `ACTIVE`.
 
 ### 5.6 Auditoría, dashboard y reportes
 
@@ -197,13 +282,24 @@ Rangos temporales: `date_from` inclusivo y `date_to` exclusivo. No hay eliminaci
 
 ### 6.1 Convenciones ORM/SQL Server observadas
 
-Hay exactamente 15 tablas aprobadas en el registro ORM y la migración inicial. Todas las PK usan `BIGINT IDENTITY`; las FK declaradas especifican `ON DELETE NO ACTION`. `Boolean` representa `BIT`; timestamps SQL Server usan `DATETIME2(3)`; mixin común agrega `created_at` y `updated_at` no nulos, con default UTC de servidor `SYSUTCDATETIME()` y actualización ORM para `updated_at`. Los tipos de texto declarados son `NVARCHAR`/`VARCHAR` según el campo.
+Hay exactamente 15 tablas aprobadas en el registro ORM y la migración inicial.
+Todas las PK usan `BIGINT IDENTITY`; las FK declaradas especifican
+`ON DELETE NO ACTION`. `Boolean` representa `BIT`; timestamps SQL Server usan
+`DATETIME2(3)`; mixin común agrega `created_at` y `updated_at` no nulos, con
+default UTC de servidor `SYSUTCDATETIME()` y actualización ORM para
+`updated_at`. Los tipos de texto declarados son `NVARCHAR`/`VARCHAR` según el
+campo.
 
-La metadata no fija collation; unicidad de username, email, códigos e identificación dependerá de collation de la base SQL Server de destino. Las restricciones filtradas usan `mssql_where`. SQLite de pruebas no reproduce todas estas propiedades.
+La metadata no fija collation; unicidad de username, email, códigos e
+identificación dependerá de collation de la base SQL Server de destino. Las
+restricciones filtradas usan `mssql_where`. SQLite de pruebas no reproduce todas
+estas propiedades.
 
 ### 6.2 Entidades aprobadas
 
-En la tabla, `id` significa `BIGINT IDENTITY NOT NULL PRIMARY KEY`. Salvo cuando se especifica otra cosa, las columnas no nullable son obligatorias y la tabla usa `TimestampMixin`.
+En la tabla, `id` significa `BIGINT IDENTITY NOT NULL PRIMARY KEY`. Salvo cuando
+se especifica otra cosa, las columnas no nullable son obligatorias y la tabla
+usa `TimestampMixin`.
 
 | Entidad / tabla | Columnas, nulabilidad, claves, relaciones e índices/restricciones |
 | --- | --- |
@@ -225,31 +321,65 @@ En la tabla, `id` significa `BIGINT IDENTITY NOT NULL PRIMARY KEY`. Salvo cuando
 
 ### 6.3 Identificación y concurrencia
 
-- El índice único filtrado de visitantes impide identificaciones normalizadas duplicadas solo cuando el valor no es `NULL`; visitantes sin identificación pueden repetirse. Confirmar que el DDL real del servidor coincide con la revisión y collation destino.
-- El valor normalizado se genera en servicio. El algoritmo actual quita todos los espacios y convierte a mayúscula; conserva guion, puntos y otros signos. Cambiarlo en .NET sin acuerdo puede causar duplicados, conflictos o búsquedas incompatibles.
-- `transfer_user` usa la pista SQL Server `WITH (UPDLOCK, HOLDLOCK)` en consulta de asignaciones y maneja la operación en transacción. `create_assignment` usa `with_for_update()` de SQLAlchemy; no se afirma que el equivalente SQLite garantice exclusión. Hay que diseñar la semántica EF Core y probar carreras con SQL Server real.
-- No se fija explícitamente collation. La comparación de mayúsculas/minúsculas y unicidad puede variar según la instancia/base SQL Server.
+- El índice único filtrado de visitantes impide identificaciones normalizadas
+  duplicadas solo cuando el valor no es `NULL`; visitantes sin identificación
+  pueden repetirse. Confirmar que el DDL real del servidor coincide con la
+  revisión y collation destino.
+- El valor normalizado se genera en servicio. El algoritmo actual quita todos
+  los espacios y convierte a mayúscula; conserva guion, puntos y otros signos.
+  Cambiarlo en .NET sin acuerdo puede causar duplicados, conflictos o búsquedas
+  incompatibles.
+- `transfer_user` usa la pista SQL Server `WITH (UPDLOCK, HOLDLOCK)` en consulta
+  de asignaciones y maneja la operación en transacción. `create_assignment` usa
+  `with_for_update()` de SQLAlchemy; no se afirma que el equivalente SQLite
+  garantice exclusión. Hay que diseñar la semántica EF Core y probar carreras
+  con SQL Server real.
+- No se fija explícitamente collation. La comparación de mayúsculas/minúsculas y
+  unicidad puede variar según la instancia/base SQL Server.
 
 ### 6.4 Alembic
 
 - Revisión inicial `df98eb51ee34` (`down_revision=None`) crea las 15 tablas.
-- Revisión actual del repositorio `276b94986df8`, descendiente de `df98eb51ee34`, corrige default de `notifications.created_at` para usar la expresión `SYSUTCDATETIME()` y no el literal `'SYSUTCDATETIME()'`.
+- Revisión actual del repositorio `276b94986df8`, descendiente de
+  `df98eb51ee34`, corrige default de `notifications.created_at` para usar la
+  expresión `SYSUTCDATETIME()` y no el literal `'SYSUTCDATETIME()'`.
 - **Estado de archivos verificado:** la cabeza registrada en código es `276b94986df8`.
-- **Estado de instancia no verificado:** no se ejecutó `alembic current`, `upgrade`, `check` ni conexión. No se sabe qué revisión está aplicada en SQL Server ni si hay drift.
-- En la migración, Alembic importa `Base.metadata` con modelos actuales. Durante la transición debe definirse una única autoridad/proceso de cambios del esquema; no deben coexistir escrituras independientes de Alembic y EF Core Migrations sin coordinación.
+- **Estado de instancia no verificado:** no se ejecutó `alembic current`,
+  `upgrade`, `check` ni conexión. No se sabe qué revisión está aplicada en SQL
+  Server ni si hay drift.
+- En la migración, Alembic importa `Base.metadata` con modelos actuales. Durante
+  la transición debe definirse una única autoridad/proceso de cambios del
+  esquema; no deben coexistir escrituras independientes de Alembic y EF Core
+  Migrations sin coordinación.
 
 ## 7. Seguridad y reglas que deben preservarse
 
-1. JWT es portador de identidad, no de permisos; se revalida usuario activo en cada petición. Mantener claims, algoritmo, expiración y respuestas del contrato o acordar cambios explícitos.
-2. Precedencia efectiva: usuario/permisos inactivos deniegan; para una regla aplicable, `DENY` explícito prevalece sobre `ALLOW`; en ausencia de efecto explícito se evalúa grant vigente de rol. No cambiar orden al traducir consultas.
-3. Los permisos GLOBAL requieren que no se envíe contexto de sucursal. Los BRANCH exigen sucursal activa y exactamente una asignación temporal vigente del usuario; el valor del cliente nunca concede acceso.
-4. Los intervalos de asignación y permisos usan inicio inclusivo y fin exclusivo; validación de vigencia se realiza en UTC.
-5. Transferencia conserva historia y termina la anterior en el instante efectivo; las visitas históricas conservan sucursal/registrador original.
-6. Visitas se consultan por sucursal en la base de datos, no solo en memoria ni en frontend. Fuera de sucursal se responde 404.
-7. Los datos de visitante y contacto se protegen también en listados y respuestas de mutación; autorización de búsqueda por teléfono/correo es independiente de `VIEW_VISITORS`.
-8. DTOs no deben exponer `password_hash`, `identification_normalized`, ni contacto sin permiso. Auditoría redacta secretos, hashes, tokens, Authorization y datos sensibles.
-9. CORS no usa `*`; JWT secret mínimo institucional y almacenamiento seguro de secretos deben definirse para el nuevo host.
-10. Conservar respuesta 422 dual: error funcional `detail` textual y validación FastAPI `detail` estructurado, salvo cambio coordinado con el frontend.
+1. JWT es portador de identidad, no de permisos; se revalida usuario activo en
+   cada petición. Mantener claims, algoritmo, expiración y respuestas del
+   contrato o acordar cambios explícitos.
+2. Precedencia efectiva: usuario/permisos inactivos deniegan; para una regla
+   aplicable, `DENY` explícito prevalece sobre `ALLOW`; en ausencia de efecto
+   explícito se evalúa grant vigente de rol. No cambiar orden al traducir
+   consultas.
+3. Los permisos GLOBAL requieren que no se envíe contexto de sucursal. Los
+   BRANCH exigen sucursal activa y exactamente una asignación temporal vigente
+   del usuario; el valor del cliente nunca concede acceso.
+4. Los intervalos de asignación y permisos usan inicio inclusivo y fin
+   exclusivo; validación de vigencia se realiza en UTC.
+5. Transferencia conserva historia y termina la anterior en el instante
+   efectivo; las visitas históricas conservan sucursal/registrador original.
+6. Visitas se consultan por sucursal en la base de datos, no solo en memoria ni
+   en frontend. Fuera de sucursal se responde 404.
+7. Los datos de visitante y contacto se protegen también en listados y
+   respuestas de mutación; autorización de búsqueda por teléfono/correo es
+   independiente de `VIEW_VISITORS`.
+8. DTOs no deben exponer `password_hash`, `identification_normalized`, ni
+   contacto sin permiso. Auditoría redacta secretos, hashes, tokens,
+   Authorization y datos sensibles.
+9. CORS no usa `*`; JWT secret mínimo institucional y almacenamiento seguro de
+   secretos deben definirse para el nuevo host.
+10. Conservar respuesta 422 dual: error funcional `detail` textual y validación
+    FastAPI `detail` estructurado, salvo cambio coordinado con el frontend.
 
 ## 8. Inventario de pruebas y cobertura
 
@@ -257,9 +387,15 @@ En la tabla, `id` significa `BIGINT IDENTITY NOT NULL PRIMARY KEY`. Salvo cuando
 
 **Comando lógico:** `pytest -q` en el entorno virtual Python seleccionado.  
 **Resultado:** **278 passed, 0 failed, 18 warnings, 6.60 s**.  
-Este total es la cantidad real de casos recogidos y ejecutados por pytest en esta corrida; supera el conteo estático de funciones porque puede incluir parametrización. No equivale a cobertura de línea ni certificación de producción.
+Este total es la cantidad real de casos recogidos y ejecutados por pytest en
+esta corrida; supera el conteo estático de funciones porque puede incluir
+parametrización. No equivale a cobertura de línea ni certificación de
+producción.
 
-Los warnings observados fueron deprecaciones de Starlette/httpx/AnyIO y advertencias PyJWT de clave HMAC corta en algunos tests. Conviene registrar/limpiar esos warnings en una tarea separada, sin alterar contrato de fase 0.
+Los warnings observados fueron deprecaciones de Starlette/httpx/AnyIO y
+advertencias PyJWT de clave HMAC corta en algunos tests. Conviene
+registrar/limpiar esos warnings en una tarea separada, sin alterar contrato de
+fase 0.
 
 ### 8.2 Matriz Python → cobertura de pruebas .NET
 
@@ -279,13 +415,25 @@ Los warnings observados fueron deprecaciones de Starlette/httpx/AnyIO y adverten
 | Dashboard y reportes | `test_dashboard.py`, `test_reports.py` | Fechas UTC, agregados, límites de sucursal y rendimiento/plan SQL Server. |
 | Health, CORS y respuestas API | `test_health.py`, `test_cors.py`, pruebas OpenAPI dispersas | Pruebas API reales, preflight/orígenes y disponibilidad DB en ambiente de prueba controlado. |
 
-El árbol incluye pruebas para auditoría, autenticación, autorización, acceso a sucursal, bootstrap primer administrador, CORS, dashboard, health, modelos, fases A/B/C/E, reportes, usuarios, visitantes y visitas. No hay archivo `test_phase_d.py` en la estructura observada.
+El árbol incluye pruebas para auditoría, autenticación, autorización, acceso a
+sucursal, bootstrap primer administrador, CORS, dashboard, health, modelos,
+fases A/B/C/E, reportes, usuarios, visitantes y visitas. No hay archivo
+`test_phase_d.py` en la estructura observada.
 
 ### 8.3 SQLite frente a SQL Server
 
-`tests/sqlite_support.py` crea SQLite en memoria con los modelos reales y adapta `BIGINT`/`DATETIME2` y función `SYSUTCDATETIME`. Es explícitamente una ayuda de test, no un motor SQL Server. `test_models.py` inspecciona metadata y compila parte de DDL con dialecto SQL Server, pero **compilar DDL no ejecuta ni valida** constraints, collation, defaults, índices filtrados o concurrencia contra instancia real.
+`tests/sqlite_support.py` crea SQLite en memoria con los modelos reales y adapta
+`BIGINT`/`DATETIME2` y función `SYSUTCDATETIME`. Es explícitamente una ayuda de
+test, no un motor SQL Server. `test_models.py` inspecciona metadata y compila
+parte de DDL con dialecto SQL Server, pero **compilar DDL no ejecuta ni valida**
+constraints, collation, defaults, índices filtrados o concurrencia contra
+instancia real.
 
-Antes de retirar Python, una suite de integración .NET debe correr contra SQL Server aislado o una base de prueba aprobada, con migraciones controladas y fixtures sintéticos. Casos prioritarios: índice único filtrado para identificación, constraints `CHECK`, defaults UTC `DATETIME2(3)`, `NO ACTION`, `UPDLOCK/HOLDLOCK`, transacciones concurrentes y comportamiento de collation.
+Antes de retirar Python, una suite de integración .NET debe correr contra SQL
+Server aislado o una base de prueba aprobada, con migraciones controladas y
+fixtures sintéticos. Casos prioritarios: índice único filtrado para
+identificación, constraints `CHECK`, defaults UTC `DATETIME2(3)`, `NO ACTION`,
+`UPDLOCK/HOLDLOCK`, transacciones concurrentes y comportamiento de collation.
 
 ## 9. Arquitectura .NET propuesta
 
@@ -293,14 +441,34 @@ Antes de retirar Python, una suite de integración .NET debe correr contra SQL S
 
 - **SDK visto instalado:** .NET SDK `10.0.400`, ruta detectada `C:\Program Files\dotnet\dotnet.exe`.
 - **`global.json`:** no se encontró en la raíz del repositorio inspeccionada.
-- **Recomendación inicial:** evaluar `net10.0` / .NET 10 LTS; es compatible con el SDK instalado y evita iniciar sobre .NET 8 cerca de su fecha de fin de soporte en el momento de esta auditoría. Confirmar formalmente versión soportada, política de parches y runtime de despliegue con Arquitectura/Infraestructura institucional antes de fijarla.
-- ASP.NET Core Web API con controladores o Minimal APIs: escoger una estrategia única manteniendo los paths y verbos actuales. Para preservar contratos y respuestas documentadas, se recomienda controllers con DTOs explícitos/OpenAPI.
-- EF Core SQL Server para mapeo de las tablas existentes, sin rediseñar entidades. SQL Server sigue siendo motor final.
-- JWT Bearer mediante middleware oficial; no meter autorizaciones solo en atributos si la regla DENY/ALLOW/rol y alcance depende de datos vigentes. Encapsular evaluación en servicio/policy propio.
-- Argon2 compatible con hashes `pwdlib` existente: dependencia por seleccionar tras prueba de interoperabilidad. Implementar una interfaz de hash y un test de verificación con hashes sintéticos generados en Python y .NET; confirmar compatibilidad PHC/Argon2id y parámetros antes de producir datos reales. Rehash opcional solo tras autenticación exitosa y con decisión operativa.
-- FluentValidation es opcional; puede centralizar reglas de DTO, pero no debe duplicar ni sustituir reglas transaccionales de dominio. También se puede mantener validación con atributos/servicios. Decisión de paquete y licencia institucional pendiente.
-- Swagger/OpenAPI con esquema Bearer y contratos/códigos explícitos. Verificar naming JSON `snake_case`, fechas UTC con `Z` y formato de errores.
-- xUnit para pruebas unitarias/API; pruebas de integración con SQL Server no reemplazables por SQLite si se validan características específicas del servidor.
+- **Recomendación inicial:** evaluar `net10.0` / .NET 10 LTS; es compatible con
+  el SDK instalado y evita iniciar sobre .NET 8 cerca de su fecha de fin de
+  soporte en el momento de esta auditoría. Confirmar formalmente versión
+  soportada, política de parches y runtime de despliegue con
+  Arquitectura/Infraestructura institucional antes de fijarla.
+- ASP.NET Core Web API con controladores o Minimal APIs: escoger una estrategia
+  única manteniendo los paths y verbos actuales. Para preservar contratos y
+  respuestas documentadas, se recomienda controllers con DTOs
+  explícitos/OpenAPI.
+- EF Core SQL Server para mapeo de las tablas existentes, sin rediseñar
+  entidades. SQL Server sigue siendo motor final.
+- JWT Bearer mediante middleware oficial; no meter autorizaciones solo en
+  atributos si la regla DENY/ALLOW/rol y alcance depende de datos vigentes.
+  Encapsular evaluación en servicio/policy propio.
+- Argon2 compatible con hashes `pwdlib` existente: dependencia por seleccionar
+  tras prueba de interoperabilidad. Implementar una interfaz de hash y un test
+  de verificación con hashes sintéticos generados en Python y .NET; confirmar
+  compatibilidad PHC/Argon2id y parámetros antes de producir datos reales.
+  Rehash opcional solo tras autenticación exitosa y con decisión operativa.
+- FluentValidation es opcional; puede centralizar reglas de DTO, pero no debe
+  duplicar ni sustituir reglas transaccionales de dominio. También se puede
+  mantener validación con atributos/servicios. Decisión de paquete y licencia
+  institucional pendiente.
+- Swagger/OpenAPI con esquema Bearer y contratos/códigos explícitos. Verificar
+  naming JSON `snake_case`, fechas UTC con `Z` y formato de errores.
+- xUnit para pruebas unitarias/API; pruebas de integración con SQL Server no
+  reemplazables por SQLite si se validan características específicas del
+  servidor.
 
 ### 9.2 Responsabilidades y dependencias
 
@@ -312,7 +480,9 @@ Antes de retirar Python, una suite de integración .NET debe correr contra SQL S
 | `SeNaSaVisits.API` | Host ASP.NET Core, controladores/routers, DI, JWT Bearer, CORS, filtros/middleware de excepciones y OpenAPI. | Application e Infrastructure en composition root. |
 | `SeNaSaVisits.*.Tests` | Unitarias de Domain/Application y pruebas API/infraestructura. | xUnit; proveedor SQL Server aprobado para integration tests. |
 
-La dirección de dependencias debe apuntar hacia Domain/Application; API compone Infrastructure y Application, pero casos de uso no deben importar DbContext ni ASP.NET.
+La dirección de dependencias debe apuntar hacia Domain/Application; API compone
+Infrastructure y Application, pero casos de uso no deben importar DbContext ni
+ASP.NET.
 
 ### 9.3 Estructura objetivo en el mismo repositorio
 
@@ -333,23 +503,53 @@ dotnet/
     SeNaSaVisits.Infrastructure.IntegrationTests/
 ```
 
-La raíz conserva temporalmente `main.py`, `app/`, `migrations/`, `requirements.txt` y `tests/` Python como referencia verificable. La solución `.NET` se separa bajo `dotnet/` para evitar colisiones con `tests/` y `app/` actuales.
+La raíz conserva temporalmente `main.py`, `app/`, `migrations/`,
+`requirements.txt` y `tests/` Python como referencia verificable. La solución
+`.NET` se separa bajo `dotnet/` para evitar colisiones con `tests/` y `app/`
+actuales.
 
 ## 10. Estrategia de migración progresiva
 
-1. **Fase 0 — auditoría (esta entrega):** fijar inventario, riesgos, contratos y decisiones. Sin cambios de aplicación.
-2. **Fase 1 — acuerdos y línea base .NET:** confirmar versión LTS/políticas, biblioteca Argon2 y propietario de migraciones; acordar formato JSON/error/fechas; crear solución y CI en cambios futuros. Sin tocar esquema productivo.
-3. **Fase 2 — persistencia compatible:** mapear las 15 tablas y restricciones existentes con EF Core; comparar DDL con migraciones/modelos; desarrollar integración con SQL Server descartable. No generar cambios de esquema automáticamente al arrancar.
-4. **Fase 3 — identidad/autorización:** verificar hashes Argon2 existentes mediante fixture, mantener JWT compatible, `CurrentUser`, `DENY > ALLOW > RolePermission`, alcance global/sucursal y vigencia de asignaciones. Bloqueo de transferencia probado concurrentemente.
-5. **Fase 4 — catálogos y administración:** roles, usuarios, alta/desactivación, historial, asignación/transferencia y auditoría con contratos iguales. Semillas no se ejecutan sin autorización y plan institucional.
-6. **Fase 5 — visitantes:** DTO, normalización actual exacta, índice filtrado, privacidad de contacto y búsquedas. Decidir la discrepancia de guiones antes de cambiar algoritmo.
-7. **Fase 6 — visitas:** CRUD permitido, transiciones, permisos, errores 404 de aislamiento y filtros/paginación equivalentes.
-8. **Fase 7 — auditoría, dashboard y reportes:** mantener redacción, alcance y agregaciones; validar fecha UTC y día de `visits-by-day`.
-9. **Fase 8 — paridad y validación:** contract tests de los 40 endpoints, prueba de regresión basada en los 278 casos actuales y pruebas SQL Server específicas. Ejecutar contra base aislada o ambiente de prueba autorizado; no usar SQLite como sustituto de locking/índices filtrados.
-10. **Fase 9 — cutover gradual:** enrutar tráfico al .NET por API/segmentos con mecanismo reversible y monitoreo, cuidando que cada operación tenga un único escritor activo. Mantener Python temporalmente como referencia/fallback controlado, no como segundo escritor independiente.
-11. **Fase 10 — retiro:** cuando todos los endpoints y flujos estén en .NET, con observabilidad y aceptación institucional, retirar Python productivo y formalizar .NET como única implementación. Archivar/eliminar Python solo con aprobación y fuera de esta Fase 0.
+1. **Fase 0 — auditoría (esta entrega):** fijar inventario, riesgos, contratos y
+   decisiones. Sin cambios de aplicación.
+2. **Fase 1 — acuerdos y línea base .NET:** confirmar versión LTS/políticas,
+   biblioteca Argon2 y propietario de migraciones; acordar formato
+   JSON/error/fechas; crear solución y CI en cambios futuros. Sin tocar esquema
+   productivo.
+3. **Fase 2 — persistencia compatible:** mapear las 15 tablas y restricciones
+   existentes con EF Core; comparar DDL con migraciones/modelos; desarrollar
+   integración con SQL Server descartable. No generar cambios de esquema
+   automáticamente al arrancar.
+4. **Fase 3 — identidad/autorización:** verificar hashes Argon2 existentes
+   mediante fixture, mantener JWT compatible, `CurrentUser`,
+   `DENY > ALLOW > RolePermission`, alcance global/sucursal y vigencia de
+   asignaciones. Bloqueo de transferencia probado concurrentemente.
+5. **Fase 4 — catálogos y administración:** roles, usuarios, alta/desactivación,
+   historial, asignación/transferencia y auditoría con contratos iguales.
+   Semillas no se ejecutan sin autorización y plan institucional.
+6. **Fase 5 — visitantes:** DTO, normalización actual exacta, índice filtrado,
+   privacidad de contacto y búsquedas. Decidir la discrepancia de guiones antes
+   de cambiar algoritmo.
+7. **Fase 6 — visitas:** CRUD permitido, transiciones, permisos, errores 404 de
+   aislamiento y filtros/paginación equivalentes.
+8. **Fase 7 — auditoría, dashboard y reportes:** mantener redacción, alcance y
+   agregaciones; validar fecha UTC y día de `visits-by-day`.
+9. **Fase 8 — paridad y validación:** contract tests de los 40 endpoints, prueba
+   de regresión basada en los 278 casos actuales y pruebas SQL Server
+   específicas. Ejecutar contra base aislada o ambiente de prueba autorizado; no
+   usar SQLite como sustituto de locking/índices filtrados.
+10. **Fase 9 — cutover gradual:** enrutar tráfico al .NET por API/segmentos con
+    mecanismo reversible y monitoreo, cuidando que cada operación tenga un único
+    escritor activo. Mantener Python temporalmente como referencia/fallback
+    controlado, no como segundo escritor independiente.
+11. **Fase 10 — retiro:** cuando todos los endpoints y flujos estén en .NET, con
+    observabilidad y aceptación institucional, retirar Python productivo y
+    formalizar .NET como única implementación. Archivar/eliminar Python solo con
+    aprobación y fuera de esta Fase 0.
 
-No se debe hacer doble escritura Python/.NET sobre la misma entidad durante la transición. Definir coordinación de despliegues/esquema, compatibilidad de JWT y rollback antes del primer corte.
+No se debe hacer doble escritura Python/.NET sobre la misma entidad durante la
+transición. Definir coordinación de despliegues/esquema, compatibilidad de JWT y
+rollback antes del primer corte.
 
 ## 11. Riesgos técnicos y discrepancias
 
@@ -372,61 +572,103 @@ No se debe hacer doble escritura Python/.NET sobre la misma entidad durante la t
 
 ## 12. Decisiones institucional y dependencias por confirmar
 
-1. Estándar de runtime .NET, política LTS, SO/hosting, imagen/base aprobada y ventana de soporte; validar .NET 10 LTS.
-2. Estándar de autenticación futuro: mantener JWT HS256 compartido y gestión segura de secreto; eventual identidad corporativa/Entra ID no está implementada.
-3. Biblioteca Argon2 aprobada y tratamiento/rehash de hashes actuales; probar formato real sin exponer hashes productivos.
-4. Propietario de esquema durante convivencia: Alembic hasta retiro de Python y luego EF Core, u otra política acordada. Prohibir cambios automáticos de schema al iniciar API.
-5. Catálogo oficial de sucursales, tipos y motivos, y quién puede modificarlos; hoy hay solo lectura en API y scripts de carga.
+1. Estándar de runtime .NET, política LTS, SO/hosting, imagen/base aprobada y
+   ventana de soporte; validar .NET 10 LTS.
+2. Estándar de autenticación futuro: mantener JWT HS256 compartido y gestión
+   segura de secreto; eventual identidad corporativa/Entra ID no está
+   implementada.
+3. Biblioteca Argon2 aprobada y tratamiento/rehash de hashes actuales; probar
+   formato real sin exponer hashes productivos.
+4. Propietario de esquema durante convivencia: Alembic hasta retiro de Python y
+   luego EF Core, u otra política acordada. Prohibir cambios automáticos de
+   schema al iniciar API.
+5. Catálogo oficial de sucursales, tipos y motivos, y quién puede modificarlos;
+   hoy hay solo lectura en API y scripts de carga.
 6. Concesión de `VIEW_VISITOR_CONTACT`, `UPDATE_VISIT` y `VIEW_REPORTS` a `RECEPTIONIST`/`USER`.
-7. Regla institucional final de normalización de identificaciones (guiones/puntuación) y si se permite buscar sin normalizar input.
+7. Regla institucional final de normalización de identificaciones
+   (guiones/puntuación) y si se permite buscar sin normalizar input.
 8. Día de negocio para series por día (UTC actual frente a `America/Santo_Domingo`).
-9. Confirmar campos de visita adicionales excluidos hoy: citas/prerregistro, fotos/documentos/firma, vehículos/acompañantes, identificación institucional, duración, área/planta/equipos.
-10. Confirmar respuesta de validación esperada y compatibilidad real con React para nombres JSON, errores, paginación y tokens.
-11. Ambiente/base SQL Server de integración con datos sintéticos, política de acceso, backups y ventanas de prueba.
-12. Decidir si notificaciones, cambio/reset de contraseña, refresh/logout, endpoints de permisos efectivos y exportaciones forman parte del alcance de migración o quedan fuera.
+9. Confirmar campos de visita adicionales excluidos hoy: citas/prerregistro,
+   fotos/documentos/firma, vehículos/acompañantes, identificación institucional,
+   duración, área/planta/equipos.
+10. Confirmar respuesta de validación esperada y compatibilidad real con React
+    para nombres JSON, errores, paginación y tokens.
+11. Ambiente/base SQL Server de integración con datos sintéticos, política de
+    acceso, backups y ventanas de prueba.
+12. Decidir si notificaciones, cambio/reset de contraseña, refresh/logout,
+    endpoints de permisos efectivos y exportaciones forman parte del alcance de
+    migración o quedan fuera.
 
 ## 13. Funcionalidades pendientes o no expuestas por API
 
 - Refresh/logout, cambio/recuperación de contraseña.
-- Consulta de todos los permisos efectivos del usuario; gestión API de roles/grants/permisos directos.
+- Consulta de todos los permisos efectivos del usuario; gestión API de
+  roles/grants/permisos directos.
 - Ruta que use `DELETE_VISIT` (la visita no tiene borrado).
 - Escritura de catálogos desde API.
 - Notificaciones y envío/lectura de notificaciones.
 - Exportación de reportes.
-- Integraciones JCE/Entra ID/correo y frontend: no se comprobaron/implementaron en este backend.
-- Datos operativos oficiales en el repositorio; plantilla de referencia es ejemplo y no debe usarse como dato institucional.
+- Integraciones JCE/Entra ID/correo y frontend: no se comprobaron/implementaron
+  en este backend.
+- Datos operativos oficiales en el repositorio; plantilla de referencia es
+  ejemplo y no debe usarse como dato institucional.
 - Funciones de cita/pre-registro y campos de visita no existentes en el modelo.
-- Confirmación de los permisos de recepción, normalización con guiones y día de negocio.
+- Confirmación de los permisos de recepción, normalización con guiones y día de
+  negocio.
 - Verificación de estado/datos reales de SQL Server.
 
 ## 14. Lista de verificaciones para iniciar la Fase 1
 
-- [ ] Aprobación institucional de target framework/runtime y estrategia de soporte; confirmar .NET 10 LTS.
+- [ ] Aprobación institucional de target framework/runtime y estrategia de
+      soporte; confirmar .NET 10 LTS.
 - [ ] Acordar estructura de solución bajo `dotnet/` dentro de este mismo repositorio.
-- [ ] Definir política de propiedad/versionado del esquema y convivencia Alembic/EF Core.
-- [ ] Obtener DDL/metadata y revisión Alembic de un ambiente SQL Server de prueba autorizado; comparar con los 15 modelos sin modificar producción.
-- [ ] Confirmar collation, schema/owner, versión SQL Server y driver/credenciales administradas fuera del repositorio.
-- [ ] Crear fixtures no sensibles que prueben verificación mutua de hashes Argon2 de formato compatible.
-- [ ] Congelar contratos de API y OpenAPI: 40 endpoints, snake_case, status codes, errores, fechas UTC `Z`, paginación y Bearer.
-- [ ] Decidir explícitamente normalización de identificación y permisos de roles; no inferirlos en implementación.
-- [ ] Diseñar políticas de autorización con precedencia DENY/ALLOW/rol y contexto BRANCH/GLOBAL, incluyendo pruebas de regresión.
-- [ ] Diseñar pruebas concurrentes SQL Server de asignación/transferencia y pruebas de índices filtrados/constraints.
-- [ ] Preparar pruebas xUnit unitarias, API contract y SQL Server integration; mapear las 278 pruebas actuales a escenarios verificables.
-- [ ] Confirmar frontend React/base URL y consumidor de campos/errores mediante inspección del repositorio correspondiente.
-- [ ] Definir despliegue gradual, observabilidad, rollback, único escritor y criterios de aceptación/retiro de Python.
-- [ ] Mantener Python como referencia temporal; no borrar ni modificarlo hasta completar migración y aceptación.
+- [ ] Definir política de propiedad/versionado del esquema y convivencia
+      Alembic/EF Core.
+- [ ] Obtener DDL/metadata y revisión Alembic de un ambiente SQL Server de
+      prueba autorizado; comparar con los 15 modelos sin modificar producción.
+- [ ] Confirmar collation, schema/owner, versión SQL Server y
+      driver/credenciales administradas fuera del repositorio.
+- [ ] Crear fixtures no sensibles que prueben verificación mutua de hashes
+      Argon2 de formato compatible.
+- [ ] Congelar contratos de API y OpenAPI: 40 endpoints, snake_case, status
+      codes, errores, fechas UTC `Z`, paginación y Bearer.
+- [ ] Decidir explícitamente normalización de identificación y permisos de
+      roles; no inferirlos en implementación.
+- [ ] Diseñar políticas de autorización con precedencia DENY/ALLOW/rol y
+      contexto BRANCH/GLOBAL, incluyendo pruebas de regresión.
+- [ ] Diseñar pruebas concurrentes SQL Server de asignación/transferencia y
+      pruebas de índices filtrados/constraints.
+- [ ] Preparar pruebas xUnit unitarias, API contract y SQL Server integration;
+      mapear las 278 pruebas actuales a escenarios verificables.
+- [ ] Confirmar frontend React/base URL y consumidor de campos/errores mediante
+      inspección del repositorio correspondiente.
+- [ ] Definir despliegue gradual, observabilidad, rollback, único escritor y
+      criterios de aceptación/retiro de Python.
+- [ ] Mantener Python como referencia temporal; no borrar ni modificarlo hasta
+      completar migración y aceptación.
 
 ## 15. Referencias inspeccionadas
 
-- Inicio/configuración: `main.py`, `app/core/config.py`, `app/core/security.py`, `app/core/exceptions.py`.
-- Autorización/acceso: `app/application/services/authorization.py`, `app/application/services/branch_access.py`, dependencias en `app/api/dependencies/`.
+- Inicio/configuración: `main.py`, `app/core/config.py`, `app/core/security.py`,
+  `app/core/exceptions.py`.
+- Autorización/acceso: `app/application/services/authorization.py`,
+  `app/application/services/branch_access.py`, dependencias en
+  `app/api/dependencies/`.
 - Rutas/contratos: `app/api/routes/`, `app/application/dto/`, `docs/api-contract.md`.
 - Modelos: `app/infrastructure/persistence/models/`.
-- Alembic: `migrations/env.py`, `migrations/versions/df98eb51ee34_initial_schema.py`, `migrations/versions/276b94986df8_fix_notification_utc_default.py`.
+- Alembic: `migrations/env.py`,
+  `migrations/versions/df98eb51ee34_initial_schema.py`,
+  `migrations/versions/276b94986df8_fix_notification_utc_default.py`.
 - Pruebas: `tests/`, especialmente `tests/sqlite_support.py` y `tests/test_models.py`.
-- Dependencias/scripts/documentos: `requirements.txt`, `scripts/`, `README.md`, `docs/backend-description.md`, `docs/database-design.md`, `docs/frontend-compatibility-audit.md`, `docs/visit-requirements-analysis.md`.
+- Dependencias/scripts/documentos: `requirements.txt`, `scripts/`, `README.md`,
+  `docs/backend-description.md`, `docs/database-design.md`,
+  `docs/frontend-compatibility-audit.md`, `docs/visit-requirements-analysis.md`.
 
 ---
 
-**Declaración de alcance:** esta entrega corresponde exclusivamente a auditoría y planificación. No se modificó código Python ni configuración del proyecto; no se creó ningún proyecto .NET ni archivo C#; no se ejecutaron migraciones, seeds o scripts de inicialización; no se conectó ni se realizaron escrituras en SQL Server.
+**Declaración de alcance:** esta entrega corresponde exclusivamente a auditoría
+y planificación. No se modificó código Python ni configuración del proyecto; no
+se creó ningún proyecto .NET ni archivo C#; no se ejecutaron migraciones, seeds
+o scripts de inicialización; no se conectó ni se realizaron escrituras en SQL
+Server.
 **Fin de la auditoría de Fase 0.**

@@ -9,4 +9,6 @@
 | `SeNaSaVisits.Migrations` | Esquema SQL Server y aprovisionamiento inicial. |
 | `SeNaSaVisits.UnitTests` | Pruebas unitarias, HTTP y de integración SQL Server. |
 
-La solución usa `net10.0`. Consulta el [README principal](../README.md) para ejecutar la API y las pruebas y la [guía de corte](docs/backend-cutover.md) para sustituir la instancia anterior.
+La solución usa `net10.0`. Consulta el [README principal](../README.md) para
+ejecutar la API y las pruebas y la [guía de corte](docs/backend-cutover.md) para
+sustituir la instancia anterior.

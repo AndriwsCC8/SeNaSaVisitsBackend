@@ -1,10 +1,15 @@
 # Análisis de requisitos del registro de visitas (Fase F, solo lectura)
 
-Fecha: 2026-10-26. Este documento **no define requisitos institucionales**: compara tres fuentes y deja explícito qué está comprobado, qué es discrepancia técnica y qué debe decidir la institución. Ninguna inferencia se presenta como requisito confirmado.
+Fecha: 2026-10-26. Este documento **no define requisitos institucionales**:
+compara tres fuentes y deja explícito qué está comprobado, qué es discrepancia
+técnica y qué debe decidir la institución. Ninguna inferencia se presenta como
+requisito confirmado.
 
 ## 0. Decisiones de alcance confirmadas por el responsable del proyecto
 
-Estas decisiones aclaran el alcance. **No son evidencia de que algo esté implementado**: salvo lo indicado en el §2 como "comprobado", nada de lo marcado como futuro existe en el código.
+Estas decisiones aclaran el alcance. **No son evidencia de que algo esté
+implementado**: salvo lo indicado en el §2 como "comprobado", nada de lo marcado
+como futuro existe en el código.
 
 | # | Decisión | Clasificación | Efecto en este análisis |
 | --- | --- | --- | --- |
@@ -21,7 +26,11 @@ Estas decisiones aclaran el alcance. **No son evidencia de que algo esté implem
 
 ### Etapa previa a congelar requisitos: presentación del demo
 
-Antes de congelar los requisitos del registro de visitas se debe **presentar el demo a los gerentes y recopilar sus observaciones** (pantallas, campos, procesos y permisos). Las respuestas a las preguntas de los grupos A y B (§3) deben contrastarse con esas observaciones. Hasta entonces, ningún campo de la maqueta debe tratarse como requisito ni diseñarse un cambio de esquema a partir de él.
+Antes de congelar los requisitos del registro de visitas se debe **presentar el
+demo a los gerentes y recopilar sus observaciones** (pantallas, campos, procesos
+y permisos). Las respuestas a las preguntas de los grupos A y B (§3) deben
+contrastarse con esas observaciones. Hasta entonces, ningún campo de la maqueta
+debe tratarse como requisito ni diseñarse un cambio de esquema a partir de él.
 
 ### Resumen de alcance
 
@@ -40,9 +49,15 @@ Antes de congelar los requisitos del registro de visitas se debe **presentar el 
 | **Frontend** | Únicamente el informe D1, tal como se pegó en la conversación (Fase D2). Se citan sus afirmaciones como **[D1]** | **No se leyó el código del frontend en esta fase.** Es una maqueta/demo (§0): sus campos y reglas no son requisitos confirmados. El informe D1 completo no está en el repositorio; `docs/frontend-compatibility-audit.md` solo recoge una parte. Todo lo del frontend es afirmación del informe, no verificada por mí |
 | **Excel** `Formulario_Registro_Visitantes.xlsx` (y `-1`) | Leído en solo lectura. Las cuatro copias encontradas tienen idéntico SHA-256. Hoja única "Registro de Visitantes". Control documental: código `GTI-FORM-000`, versión `01`, vigencia "3 años", **fecha de aprobación `XX/XX/XXXX`** (celda B12, marcador). Tabla en fila 14 con 11 columnas; filas 15-31 vacías. Sin validaciones de datos, listas, fórmulas ni formato condicional | **No se asume vigente.** Es un formulario en papel de captura; no define obligatoriedad, formatos ni catálogos |
 
-Las 11 columnas del Excel (fila 14): Fecha · Nombre del Visitante · Telefono · Documento de Identidad · Motivo de la Visita · Persona a quien Visita · Hora de Entrada · Hora de Salida · Área Visitada · Observaciones · Nombre del Responsable.
+Las 11 columnas del Excel (fila 14): Fecha · Nombre del Visitante · Telefono ·
+Documento de Identidad · Motivo de la Visita · Persona a quien Visita · Hora de
+Entrada · Hora de Salida · Área Visitada · Observaciones · Nombre del
+Responsable.
 
-Estados usados en la matriz: **CT** confirmado técnicamente · **DT** discrepancia técnica · **PD** pendiente de decisión institucional · **ND** no documentado · **DESC** descartado (fuera de alcance) · **FUT** funcionalidad futura pendiente de definición.
+Estados usados en la matriz: **CT** confirmado técnicamente · **DT**
+discrepancia técnica · **PD** pendiente de decisión institucional · **ND** no
+documentado · **DESC** descartado (fuera de alcance) · **FUT** funcionalidad
+futura pendiente de definición.
 
 ## 2. Matriz de discrepancias
 
@@ -86,31 +101,54 @@ Estados usados en la matriz: **CT** confirmado técnicamente · **DT** discrepan
 
 ### A. Bloqueantes para integrar el registro de visitas
 
-1. ¿Cuál es el formulario vigente: la maqueta, `GTI-FORM-000` v01 (sin fecha de aprobación) u otro? ¿Quién lo aprueba? Debe responderse **después de presentar el demo a los gerentes** y recoger sus observaciones. *Afecta al modelo de datos, DTOs y frontend; sin esto las demás respuestas no tienen referencia.*
-2. ¿Cuáles son los campos obligatorios de una visita? *Validaciones del backend y del formulario.*
-3. Piso, gerencia, tiempo estimado, fecha fin y equipos: ¿se registran? Para cada uno: dónde, con qué formato y si son únicos. Del carnet ya se sabe que se usan carnets existentes; falta definir cómo se registra y su unicidad. *Modelo `Visit`, esquema, DTOs; probablemente migración.*
-4. ¿El tipo de visitante pertenece a la persona o a cada visita? ¿Cuál es la lista oficial? *`Visitor`, `Visit`, catálogo.*
-5. ¿"Área Visitada" es texto libre o un catálogo? ¿Es departamento, gerencia o piso? *`destination` o nuevos catálogos.*
+1. ¿Cuál es el formulario vigente: la maqueta, `GTI-FORM-000` v01 (sin fecha de
+   aprobación) u otro? ¿Quién lo aprueba? Debe responderse **después de
+   presentar el demo a los gerentes** y recoger sus observaciones. *Afecta al
+   modelo de datos, DTOs y frontend; sin esto las demás respuestas no tienen
+   referencia.*
+2. ¿Cuáles son los campos obligatorios de una visita? *Validaciones del backend
+   y del formulario.*
+3. Piso, gerencia, tiempo estimado, fecha fin y equipos: ¿se registran? Para
+   cada uno: dónde, con qué formato y si son únicos. Del carnet ya se sabe que
+   se usan carnets existentes; falta definir cómo se registra y su unicidad.
+   *Modelo `Visit`, esquema, DTOs; probablemente migración.*
+4. ¿El tipo de visitante pertenece a la persona o a cada visita? ¿Cuál es la
+   lista oficial? *`Visitor`, `Visit`, catálogo.*
+5. ¿"Área Visitada" es texto libre o un catálogo? ¿Es departamento, gerencia o
+   piso? *`destination` o nuevos catálogos.*
 6. ¿Quién es el "Responsable" del Excel? *`registered_by` o un campo nuevo.*
-7. ¿Cédula y pasaporte se distinguen? ¿Hay formato y dígito verificador? ¿El nombre es uno o dos campos? *`Visitor`, normalización y búsqueda.*
-8. ¿Quién fija la hora de entrada y de salida, y se permiten registros retroactivos? ¿Cuál es la zona operativa? *`entry_at`, `exit_at`, validación y cliente.*
-9. ¿Qué estados existen realmente ("Pendiente", "Excedió tiempo", "Cancelada")? ¿Se persisten o se calculan? *CHECK de `Visit`, servicios, UI.*
-10. ¿Cuál es la lista oficial de motivos y se admite "Otro" con detalle? *Catálogo `visit-reasons`, carga de datos.*
+7. ¿Cédula y pasaporte se distinguen? ¿Hay formato y dígito verificador? ¿El
+   nombre es uno o dos campos? *`Visitor`, normalización y búsqueda.*
+8. ¿Quién fija la hora de entrada y de salida, y se permiten registros
+   retroactivos? ¿Cuál es la zona operativa? *`entry_at`, `exit_at`, validación
+   y cliente.*
+9. ¿Qué estados existen realmente ("Pendiente", "Excedió tiempo", "Cancelada")?
+   ¿Se persisten o se calculan? *CHECK de `Visit`, servicios, UI.*
+10. ¿Cuál es la lista oficial de motivos y se admite "Otro" con detalle?
+    *Catálogo `visit-reasons`, carga de datos.*
 
 ### B. Permisos y aislamiento por sucursal
 
-1. ¿`RECEPTIONIST` debe completar y cancelar visitas (`UPDATE_VISIT`)? *Catálogo de permisos y asignaciones de rol.*
-2. ¿Quién ve teléfono y correo completos (`VIEW_VISITOR_CONTACT`)? El Excel pide teléfono. *Política de privacidad, DTOs.*
-3. ¿Qué otros roles existen (Supervisor, Seguridad, Auditor, Solo Lectura) y con qué permisos? *Catálogo de roles y permisos.*
-4. ¿Quién puede ver visitas de otras sucursales, incluido el administrador? *`/visits` hoy es solo de la sucursal propia.*
-5. ¿Los visitantes son globales entre sucursales? ¿El historial cruza sucursales? *Modelo `Visitor`, `VIEW_VISITORS`.*
-6. ¿Sucursal y regional son la misma entidad? ¿Cuál es la lista oficial? *Datos de referencia y catálogo de sucursales.*
-7. ¿Cómo debe el cliente conocer sus permisos efectivos? *Hoy no hay endpoint para listarlos.*
+1. ¿`RECEPTIONIST` debe completar y cancelar visitas (`UPDATE_VISIT`)? *Catálogo
+   de permisos y asignaciones de rol.*
+2. ¿Quién ve teléfono y correo completos (`VIEW_VISITOR_CONTACT`)? El Excel pide
+   teléfono. *Política de privacidad, DTOs.*
+3. ¿Qué otros roles existen (Supervisor, Seguridad, Auditor, Solo Lectura) y con
+   qué permisos? *Catálogo de roles y permisos.*
+4. ¿Quién puede ver visitas de otras sucursales, incluido el administrador?
+   *`/visits` hoy es solo de la sucursal propia.*
+5. ¿Los visitantes son globales entre sucursales? ¿El historial cruza
+   sucursales? *Modelo `Visitor`, `VIEW_VISITORS`.*
+6. ¿Sucursal y regional son la misma entidad? ¿Cuál es la lista oficial? *Datos
+   de referencia y catálogo de sucursales.*
+7. ¿Cómo debe el cliente conocer sus permisos efectivos? *Hoy no hay endpoint
+   para listarlos.*
 
 ### C. Reportes y dashboard
 
 1. ¿Quién ve el dashboard y con qué alcance? *Permisos `VIEW_REPORTS`/`VIEW_GLOBAL_REPORTS`.*
-2. ¿Qué métricas son oficiales (por hora, por departamento, tiempo promedio, ocupación, alertas)? *Nuevos endpoints o agregaciones.*
+2. ¿Qué métricas son oficiales (por hora, por departamento, tiempo promedio,
+   ocupación, alertas)? *Nuevos endpoints o agregaciones.*
 3. ¿El día de reportes es el día local o UTC? *`visits-by-day`, filtros.*
 4. ¿Se requiere exportación (PDF/Excel)? *Fuera de alcance actual.*
 
@@ -124,14 +162,23 @@ Estados usados en la matriz: **CT** confirmado técnicamente · **DT** discrepan
 
 ### E. Citas y pre-registro (reservados para la última fase)
 
-- No se plantean preguntas ni se analizan requisitos de citas ni de pre-registro en esta fase; se investigará el proceso institucional antes.
+- No se plantean preguntas ni se analizan requisitos de citas ni de pre-registro
+  en esta fase; se investigará el proceso institucional antes.
 
-### F. Integraciones futuras (no implementadas; sin interfaces ni autorizaciones confirmadas)
+### F. Integraciones futuras
 
-1. **Padrón de la JCE:** ¿qué interfaz y autorización existen, qué datos se consultan y cuáles se guardan? *Afecta a identificación, nombre y duplicados.*
-2. **Entra ID:** ¿cómo se mapearían usuarios, roles y sucursales? ¿Se mantiene el login propio? *Afecta a autenticación y administración de usuarios.*
-3. **Correo automático y notificaciones:** ¿qué eventos, destinatarios y canales? *Afecta al modelo de notificaciones y a un futuro servicio de envío.*
-4. **Sistemas institucionales existentes:** ¿cuáles y con qué interfaces? *Afecta a la arquitectura de integración.*
+Pendientes de implementación, sin interfaces ni autorizaciones confirmadas.
+
+1. **Padrón de la JCE:** ¿qué interfaz y autorización existen, qué datos se
+   consultan y cuáles se guardan? *Afecta a identificación, nombre y
+   duplicados.*
+2. **Entra ID:** ¿cómo se mapearían usuarios, roles y sucursales? ¿Se mantiene
+   el login propio? *Afecta a autenticación y administración de usuarios.*
+3. **Correo automático y notificaciones:** ¿qué eventos, destinatarios y
+   canales? *Afecta al modelo de notificaciones y a un futuro servicio de
+   envío.*
+4. **Sistemas institucionales existentes:** ¿cuáles y con qué interfaces?
+   *Afecta a la arquitectura de integración.*
 
 ## 4. Revisión técnica adicional
 
@@ -146,36 +193,53 @@ Estados usados en la matriz: **CT** confirmado técnicamente · **DT** discrepan
 | "Nombre del Responsable" sin correspondencia confirmada | **Comprobado:** solo existe el encabezado `K14`; no hay valores, instrucciones ni campo equivalente confirmado | Excel |
 | Campos adicionales de la maqueta ausentes del Excel | **Comprobado** contra el Excel (carnet, piso, gerencia, tipo, tiempo estimado, fecha fin, equipos, correo, empresa, pasaporte no aparecen). Que existan en la maqueta es solo **[D1]** | Excel; informe D1 |
 
-Además, solo con lectura de código: las visitas de `ADMIN` también se limitan a su sucursal (fila 21) y el cliente no puede conocer los permisos efectivos (fila 19/17).
+Además, solo con lectura de código: las visitas de `ADMIN` también se limitan a
+su sucursal (fila 21) y el cliente no puede conocer los permisos efectivos (fila
+19/17).
 
 ## 5. Resultado
 
 ### Hallazgos bloqueantes
 
-1. No hay un formulario vigente confirmado: el Excel no tiene fecha de aprobación y la maqueta (un demo sujeto a cambios) es más amplia.
-2. El modelo de visita no soporta carnet, piso, gerencia, tipo por visita, tiempo estimado, fecha fin, equipos ni "Pendiente".
+1. No hay un formulario vigente confirmado: el Excel no tiene fecha de
+   aprobación y la maqueta (un demo sujeto a cambios) es más amplia.
+2. El modelo de visita no soporta carnet, piso, gerencia, tipo por visita,
+   tiempo estimado, fecha fin, equipos ni "Pendiente".
 3. `RECEPTIONIST` no puede completar ni cancelar visitas (decisión pendiente).
 4. Nombre, documento y "Responsable" no tienen correspondencia confirmada.
 5. No hay datos oficiales para motivos, tipos de visitante ni sucursales.
 
 ### Recomendación de fase siguiente
 
-**Etapa previa (sin código):** presentar el demo a los gerentes y recopilar observaciones sobre pantallas, campos, procesos y permisos. Solo después se congelan los requisitos.
+**Etapa previa (sin código):** presentar el demo a los gerentes y recopilar
+observaciones sobre pantallas, campos, procesos y permisos. Solo después se
+congelan los requisitos.
 
 Una vez presentado el demo y respondidas las preguntas de los grupos A y B:
 
-1. **Fase G1 (diseño, sin código):** decisión del modelo de visita; propuesta de esquema y migración presentada por separado para aprobación.
-2. **Fase G2 (backend sin cambio de esquema):** ajustes de permisos de rol según la decisión, normalización del texto buscado, endpoint de permisos efectivos si se aprueba, y pruebas.
+1. **Fase G1 (diseño, sin código):** decisión del modelo de visita; propuesta de
+   esquema y migración presentada por separado para aprobación.
+2. **Fase G2 (backend sin cambio de esquema):** ajustes de permisos de rol según
+   la decisión, normalización del texto buscado, endpoint de permisos efectivos
+   si se aprueba, y pruebas.
 3. **Fase G3 (esquema):** migración aprobada y los campos nuevos de visita.
-4. **Después:** integración del frontend (que hoy no se conecta), empezando por login, catálogos y visitas.
-5. **Más adelante, por separado:** JCE, Entra ID, correo, notificaciones y sistemas institucionales, cuando haya flujo aprobado, interfaces y autorizaciones confirmadas; y al final, citas y pre-registro.
+4. **Después:** integración del frontend (que hoy no se conecta), empezando por
+   login, catálogos y visitas.
+5. **Más adelante, por separado:** JCE, Entra ID, correo, notificaciones y
+   sistemas institucionales, cuando haya flujo aprobado, interfaces y
+   autorizaciones confirmadas; y al final, citas y pre-registro.
 
 ## 6. Verificación realizada
 
 - `pytest -q -p no:warnings`: **278 pruebas pasaron**.
-- Sonda de solo lectura con SQLite en memoria (búsqueda con y sin guiones, normalización, catálogo de permisos y campos de DTOs). No se usó SQL Server.
+- Sonda de solo lectura con SQLite en memoria (búsqueda con y sin guiones,
+  normalización, catálogo de permisos y campos de DTOs). No se usó SQL Server.
 - **No** se ejecutó Alembic en esta fase.
-- **No se realizó ninguna escritura en la base de datos**, ni seeds, bootstrap o cargas.
+- **No se realizó ninguna escritura en la base de datos**, ni seeds, bootstrap o
+  cargas.
 - Los Excel se leyeron sin modificarlos.
-- Archivo creado: `docs/visit-requirements-analysis.md`. No se modificó ningún otro archivo.
-- **Actualización de alcance (solo documentación):** se añadieron el §0 y las filas 26-33 y se ajustaron las filas 10 y la recomendación. No se ejecutaron pruebas en esta actualización y los resultados anteriores no se repiten aquí.
+- Archivo creado: `docs/visit-requirements-analysis.md`. No se modificó ningún
+  otro archivo.
+- **Actualización de alcance (solo documentación):** se añadieron el §0 y las
+  filas 26-33 y se ajustaron las filas 10 y la recomendación. No se ejecutaron
+  pruebas en esta actualización y los resultados anteriores no se repiten aquí.

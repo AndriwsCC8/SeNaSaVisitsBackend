@@ -6,17 +6,26 @@
 
 ## 1. Resumen ejecutivo
 
-Se resolvió el binding del `PATCH /api/users/{user_id}` mediante un DTO específico de API que acepta el JSON plano Python y lo convierte a `FieldUpdate<T>` sin modificar Application. También se configuró CORS en ASP.NET Core con orígenes externos, política cerrada por defecto, sin credenciales y con los métodos/headers de la referencia Python.
+Se resolvió el binding del `PATCH /api/users/{user_id}` mediante un DTO
+específico de API que acepta el JSON plano Python y lo convierte a
+`FieldUpdate<T>` sin modificar Application. También se configuró CORS en ASP.NET
+Core con orígenes externos, política cerrada por defecto, sin credenciales y con
+los métodos/headers de la referencia Python.
 
-Las pruebas pasan por el pipeline HTTP real de ASP.NET Core con `WebApplicationFactory`/TestServer. Los repositorios de usuario y demás dependencias persistentes se sustituyen con fakes; no hay conexiones a SQL Server.
+Las pruebas pasan por el pipeline HTTP real de ASP.NET Core con
+`WebApplicationFactory`/TestServer. Los repositorios de usuario y demás
+dependencias persistentes se sustituyen con fakes; no hay conexiones a SQL
+Server.
 
 ## 2. Línea base e inventario
 
 - Rama: `main`.
 - Commit base: `f27bcc3`.
 - Antes de la subfase el árbol estaba limpio.
-- Las modificaciones de esta subfase se limitaron a API, pruebas de API/proyecto de pruebas y documentación.
-- No se modificaron Python, frontend, Domain, Application, Infrastructure, Alembic ni esquema SQL Server.
+- Las modificaciones de esta subfase se limitaron a API, pruebas de API/proyecto
+  de pruebas y documentación.
+- No se modificaron Python, frontend, Domain, Application, Infrastructure,
+  Alembic ni esquema SQL Server.
 
 ## 3. Contrato Python verificado
 
@@ -28,13 +37,20 @@ Python `UserUpdate` acepta propiedades planas opcionales:
 - `employee_code`: string o null, máximo 50.
 - `role_code`: string o null, máximo 50.
 
-El handler ignora campos extra por configuración por defecto de Pydantic. El servicio solo aplica una propiedad cuando su valor no es `None`; por ello, omisión y null producen el mismo efecto de negocio (no modificar), aunque el DTO de API conserva la distinción y mapea null como `FieldUpdate.Specified(null)`.
+El handler ignora campos extra por configuración por defecto de Pydantic. El
+servicio solo aplica una propiedad cuando su valor no es `None`; por ello,
+omisión y null producen el mismo efecto de negocio (no modificar), aunque el DTO
+de API conserva la distinción y mapea null como `FieldUpdate.Specified(null)`.
 
-Las cadenas vacías son válidas para campos que solo tienen `max_length`, pero `first_name` y `last_name` exigen longitud mínima 1. Los tipos JSON incompatibles y payloads inválidos producen 422.
+Las cadenas vacías son válidas para campos que solo tienen `max_length`, pero
+`first_name` y `last_name` exigen longitud mínima 1. Los tipos JSON
+incompatibles y payloads inválidos producen 422.
 
 ## 4. Causa y solución PATCH
 
-La firma anterior exponía `UserUpdateRequest` con `FieldUpdate<T>` al model binder. El contrato Python envía propiedades planas; no hay conversor JSON en Application y no se debía eliminar `FieldUpdate<T>`.
+La firma anterior exponía `UserUpdateRequest` con `FieldUpdate<T>` al model
+binder. El contrato Python envía propiedades planas; no hay conversor JSON en
+Application y no se debía eliminar `FieldUpdate<T>`.
 
 Se creó `UserUpdateHttpRequest` en API:
 
@@ -52,27 +68,38 @@ Ejemplo compatible:
 {"first_name":"Carlos","email":"carlos@example.com"}
 ```
 
-La acción preserva los campos omitidos. La propiedad null conserva la presencia en el mapeo, mientras que Application no cambia el valor porque el servicio Python también ignora valores null.
+La acción preserva los campos omitidos. La propiedad null conserva la presencia
+en el mapeo, mientras que Application no cambia el valor porque el servicio
+Python también ignora valores null.
 
 ## 5. CORS
 
 Se habilitó la política con nombre `FrontendOrigins`:
 
 - `Cors:AllowedOrigins` configurable por IConfiguration/ambiente.
-- `appsettings.json` contiene lista vacía: producción queda cerrada hasta que se configuren orígenes aprobados.
-- `appsettings.Development.json` replica exactamente los orígenes de desarrollo definidos en Python: `http://localhost:5173`, `http://localhost:8443`, `https://localhost:8443`, `http://127.0.0.1:8443`, `https://127.0.0.1:8443`.
+- `appsettings.json` contiene lista vacía: producción queda cerrada hasta que se
+  configuren orígenes aprobados.
+- `appsettings.Development.json` replica exactamente los orígenes de desarrollo
+  definidos en Python: `http://localhost:5173`, `http://localhost:8443`,
+  `https://localhost:8443`, `http://127.0.0.1:8443`, `https://127.0.0.1:8443`.
 - Se rechazan wildcard, esquemas no HTTP(S), rutas, query y fragmentos.
 - No se habilitan credenciales.
 - Métodos permitidos: GET, POST, PUT, PATCH, DELETE, OPTIONS, iguales a Python.
 - Headers permitidos: Authorization y Content-Type, iguales a Python.
-- `UseCors` se coloca después de routing y antes de autenticación/autorización para que preflight no requiera JWT.
-- CORS envuelve el middleware de errores, por lo que las respuestas de error a orígenes permitidos conservan los headers CORS.
+- `UseCors` se coloca después de routing y antes de autenticación/autorización
+  para que preflight no requiera JWT.
+- CORS envuelve el middleware de errores, por lo que las respuestas de error a
+  orígenes permitidos conservan los headers CORS.
 
-No se añadieron dominios institucionales. El único origen de Vite usado es el `localhost:5173` que Python ya declara.
+No se añadieron dominios institucionales. El único origen de Vite usado es el
+`localhost:5173` que Python ya declara.
 
 ## 6. Pruebas HTTP
 
-Se incorporó `Microsoft.AspNetCore.Mvc.Testing` 10.0.13 (MIT) para WebApplicationFactory/TestServer; dependencias de testing, no de producción. Las pruebas atraviesan el pipeline real y reemplazan persistencia/autenticación solo dentro del fixture.
+Se incorporó `Microsoft.AspNetCore.Mvc.Testing` 10.0.13 (MIT) para
+WebApplicationFactory/TestServer; dependencias de testing, no de producción. Las
+pruebas atraviesan el pipeline real y reemplazan persistencia/autenticación solo
+dentro del fixture.
 
 Cobertura añadida:
 
@@ -88,13 +115,19 @@ Cobertura añadida:
 - Errores HTTP a origen autorizado conservan CORS.
 - No se emiten credenciales CORS.
 
-La clave JWT, conexión de configuración y usuario del fixture son ficticios; el connection string nunca se usa para abrir conexión. El middleware consulta únicamente un fake.
+La clave JWT, conexión de configuración y usuario del fixture son ficticios; el
+connection string nunca se usa para abrir conexión. El middleware consulta
+únicamente un fake.
 
 ## 7. Diferencias y limitaciones
 
-- No se cambió Application ni la lógica de negocio. Null se mapea a `Specified(null)` pero el servicio actual, como Python, no modifica el dato con valor null.
-- Los orígenes de desarrollo provienen de la configuración Python vigente. Producción no recibe orígenes por defecto y requiere configuración explícita.
-- Las pruebas no certifican despliegue en navegador real, proxy inverso, DNS, ni comportamiento de cualquier hosting externo.
+- No se cambió Application ni la lógica de negocio. Null se mapea a
+  `Specified(null)` pero el servicio actual, como Python, no modifica el dato
+  con valor null.
+- Los orígenes de desarrollo provienen de la configuración Python vigente.
+  Producción no recibe orígenes por defecto y requiere configuración explícita.
+- Las pruebas no certifican despliegue en navegador real, proxy inverso, DNS, ni
+  comportamiento de cualquier hosting externo.
 - No se conectó SQL Server y no se validó persistencia real.
 
 ## 8. Resultado de esta subfase
@@ -104,7 +137,9 @@ La clave JWT, conexión de configuración y usuario del fixture son ficticios; e
 - `git diff --check`: correcto.
 - Diagnósticos: sin errores.
 - Auditoría NuGet: ningún paquete vulnerable reportado.
-- Dependencia añadida solo al proyecto de pruebas: `Microsoft.AspNetCore.Mvc.Testing` 10.0.13 (MIT); transitivas de TestHost/hosting para pruebas en memoria.
+- Dependencia añadida solo al proyecto de pruebas:
+  `Microsoft.AspNetCore.Mvc.Testing` 10.0.13 (MIT); transitivas de
+  TestHost/hosting para pruebas en memoria.
 - SQL Server: no utilizado; no hubo queries, migraciones, seeds ni scripts.
 - Cambios locales previos: conservados.
 - Rutas HTTP de negocio: sin cambios (sigue el total actual de 19).
