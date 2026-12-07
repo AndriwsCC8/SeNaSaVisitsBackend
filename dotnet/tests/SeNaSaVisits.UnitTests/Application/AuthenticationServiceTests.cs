@@ -122,6 +122,7 @@ public sealed class AuthenticationServiceTests
 
     private sealed class FakeUserRepository(User currentUser) : IUserRepository
     {
+        public Task LockAdministrationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken) => Task.FromResult<User?>(currentUser.Id == userId ? currentUser : null);
         public Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(UserSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> UsernameExistsAsync(string username, long? excludingUserId, CancellationToken cancellationToken) => throw new NotSupportedException();

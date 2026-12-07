@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SeNaSaVisits.Infrastructure\SeNaSaVisits.Infrastructure.csproj" />
+    <EmbeddedResource Include="Sql/*.sql" />
+    <EmbeddedResource Include="authorization-catalog.json" />
+  </ItemGroup>
+</Project>

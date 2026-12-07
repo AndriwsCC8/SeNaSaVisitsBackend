@@ -20,10 +20,14 @@ public sealed class BranchAccessService(IBranchAssignmentReader assignments, ICl
         return new BranchContext(userId, valid[0].Assignment.BranchId, valid[0].Assignment.Id);
     }
 
-    public async Task<BranchContext> RequireCurrentContextAsync(long userId, CancellationToken cancellationToken)
+    public async Task<BranchContext> RequireCurrentContextAsync(
+        long userId, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        return await GetCurrentContextAsync(userId, cancellationToken).ConfigureAwait(false)
+        var context = await GetCurrentContextAsync(userId, cancellationToken).ConfigureAwait(false)
             ?? throw new ApplicationForbiddenException("No single active branch assignment is currently valid.");
+        if (assertedBranchId is not null && assertedBranchId != context.BranchId)
+            throw new ApplicationForbiddenException("The requested branch is outside the authorized scope.");
+        return context;
     }
 
     public async Task<bool> HasCurrentBranchAsync(long userId, long branchId, CancellationToken cancellationToken)

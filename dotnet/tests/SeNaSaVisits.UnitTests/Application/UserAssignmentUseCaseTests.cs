@@ -93,6 +93,7 @@ public sealed class UserAssignmentUseCaseTests
 
     private sealed class FakeUsers : IUserRepository
     {
+        public Task LockAdministrationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         private readonly User user = new() { Id = 4, Username = "person", FirstName = "User", LastName = "Four", PasswordHash = "hash", IsActive = true };
         public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken) => Task.FromResult<User?>(userId == user.Id ? user : null);
         public Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(UserSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken) => Task.FromResult<(IReadOnlyList<User>, int)>(([user], 1));

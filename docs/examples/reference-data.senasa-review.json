@@ -1,0 +1,821 @@
+{
+  "is_example": true,
+  "branch_types": [
+    {
+      "code": "SEDE_ADMINISTRATIVA",
+      "name": "Sede administrativa"
+    },
+    {
+      "code": "OFICINA_REGIONAL",
+      "name": "Oficina regional"
+    },
+    {
+      "code": "CENTRO_SERVICIO",
+      "name": "Centro de servicio"
+    },
+    {
+      "code": "PUNTO_SERVICIO",
+      "name": "Punto de servicio"
+    },
+    {
+      "code": "PUNTO_GOB",
+      "name": "Punto GOB"
+    },
+    {
+      "code": "CENTRO_EXTERIOR",
+      "name": "Centro de servicio en el exterior"
+    }
+  ],
+  "branches": [
+    {
+      "code": "OFICINA_PRINCIPAL",
+      "name": "Oficina Principal",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "SEDE_ADMINISTRATIVA_ATENCION_A",
+      "name": "Sede Administrativa / Atención al Prestador",
+      "branch_type_code": "SEDE_ADMINISTRATIVA",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "ALMA_MATER",
+      "name": "Alma Mater",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "SANTO_DOMINGO_ESTE",
+      "name": "Santo Domingo Este",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "SANTO_DOMINGO_NORTE",
+      "name": "Santo Domingo Norte",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "STO_DGO_OESTE_LUPERON",
+      "name": "Sto. Dgo. Oeste (Luperón)",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "STO_DGO_OESTE_ALCARRIZOS",
+      "name": "Sto. Dgo. Oeste (Alcarrizos)",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "SAMBIL",
+      "name": "Sambil",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "BOCA_CHICA",
+      "name": "Boca Chica",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "SAN_ISIDRO",
+      "name": "San Isidro",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Santo Domingo"
+    },
+    {
+      "code": "BONAO",
+      "name": "Bonao",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Cibao"
+    },
+    {
+      "code": "COTUI",
+      "name": "Cotui",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Cibao"
+    },
+    {
+      "code": "JARABACOA",
+      "name": "Jarabacoa",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Cibao"
+    },
+    {
+      "code": "LA_VEGA_OFICINA_REGIONAL_VIII",
+      "name": "La Vega (Oficina Regional VIII)",
+      "branch_type_code": "OFICINA_REGIONAL",
+      "region": "Cibao"
+    },
+    {
+      "code": "LAS_TERRENAS",
+      "name": "Las Terrenas",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Cibao"
+    },
+    {
+      "code": "MOCA",
+      "name": "Moca",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Cibao"
+    },
+    {
+      "code": "NAGUA",
+      "name": "Nagua",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Cibao"
+    },
+    {
+      "code": "PUERTO_PLATA",
+      "name": "Puerto Plata",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Cibao"
+    },
+    {
+      "code": "SAN_FRANCISCO_OF_REGIONAL_III",
+      "name": "San Francisco (Of. Regional III)",
+      "branch_type_code": "OFICINA_REGIONAL",
+      "region": "Cibao"
+    },
+    {
+      "code": "SANTIAGO_OFICINA_REGIONAL_II",
+      "name": "Santiago (Oficina Regional II)",
+      "branch_type_code": "OFICINA_REGIONAL",
+      "region": "Cibao"
+    },
+    {
+      "code": "VALVERDE_OFICINA_REGIONAL_VII",
+      "name": "Valverde (Oficina Regional VII)",
+      "branch_type_code": "OFICINA_REGIONAL",
+      "region": "Cibao"
+    },
+    {
+      "code": "HIGUEY",
+      "name": "Higüey",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Este"
+    },
+    {
+      "code": "LA_ROMANA",
+      "name": "La Romana",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Este"
+    },
+    {
+      "code": "MONTE_PLATA",
+      "name": "Monte Plata",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Este"
+    },
+    {
+      "code": "SAN_PEDRO_OFICINA_REGIONAL_V",
+      "name": "San Pedro (Oficina Regional V)",
+      "branch_type_code": "OFICINA_REGIONAL",
+      "region": "Este"
+    },
+    {
+      "code": "AZUA",
+      "name": "Azua",
+      "branch_type_code": "CENTRO_SERVICIO",
+      "region": "Sur"
+    },
+    {
+      "code": "BARAHONA_OFICINA_REGIONAL_IV",
+      "name": "Barahona (Oficina Regional IV)",
+      "branch_type_code": "OFICINA_REGIONAL",
+      "region": "Sur"
+    },
+    {
+      "code": "SAN_CRISTOBAL_OFICINA_REGIONAL",
+      "name": "San Cristobal (Oficina Regional I)",
+      "branch_type_code": "OFICINA_REGIONAL",
+      "region": "Sur"
+    },
+    {
+      "code": "SAN_JUAN_OFICINA_REGIONAL_VI",
+      "name": "San Juan (Oficina Regional VI)",
+      "branch_type_code": "OFICINA_REGIONAL",
+      "region": "Sur"
+    },
+    {
+      "code": "PS_CECANOT",
+      "name": "CECANOT",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CEDIMAT",
+      "name": "CEDIMAT",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CLINICA_CRUZ_JIMINIAN",
+      "name": "Clínica Cruz Jiminian",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_DEPTO_DE_ALTO_COSTO_DEL_MIN",
+      "name": "Depto. de Alto Costo del Ministerio de Salud Pública",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DE_LAS_FFAA",
+      "name": "Hospital de las FFAA",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_GENERAL_DOCENTE_DE",
+      "name": "Hospital General Docente de la Policía Nacional",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_HERIBERTO_PIETER_O",
+      "name": "Hospital Heriberto Pieter (Oncológico)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MATERNO_INFANTIL_D",
+      "name": "Hospital Materno Infantil Dr. Julio Manuel Rodríguez Grullón",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MOSCOSO_PUELLO",
+      "name": "Hospital Moscoso Puello",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_ROBERT_REID_CABRAL",
+      "name": "Hospital Robert Reid Cabral",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_SALVADOR_B_GAUTIER",
+      "name": "Hospital Salvador B. Gautier",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_INSTITUTO_NACIONAL_DEL_CANC",
+      "name": "Instituto Nacional del Cáncer (INCART)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_INSTITUTO_DERMATOLOGICO_Y_C",
+      "name": "Instituto Dermatológico y Cirugía de Piel",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_INSTITUTO_DOMINICANO_DE_CAR",
+      "name": "Instituto Dominicano de Cardiología",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_PATRONATO_DEL_HOSPITAL_GENE",
+      "name": "Patronato del Hospital General Materno Infantil, Plaza de la Salud",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_GENERAL_Y_DE_ESPEC",
+      "name": "Hospital General y de Especialidades Dr. Mario Tolentino Dipp",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MATERNO_DR_REYNALD",
+      "name": "Hospital Materno Dr. Reynaldo Almánzar",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_LA_VICTO",
+      "name": "Hospital Municipal La Victoria",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_PEDIATRICO_DR_HUGO",
+      "name": "Hospital Pediátrico Dr. Hugo Mendoza",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_TRAUMATOLOGICO_DR",
+      "name": "Hospital Traumatológico Dr. Ney Arias Lora",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "GOB_PUNTO_GOB_COLINAS_CENTRO",
+      "name": "Punto GOB Colinas Centro",
+      "branch_type_code": "PUNTO_GOB"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_DARIO_CONTRERAS",
+      "name": "Hospital Dr. Darío Contreras",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MATERNO_INFANTIL_S",
+      "name": "Hospital Materno Infantil San Lorenzo De Los Mina",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MILITAR_DOCENTE_FA",
+      "name": "Hospital Militar Docente FARD Dr. Ramón De Lara",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_EL_ALMIRANTE",
+      "name": "Hospital El Almirante",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_ELVIRA_E",
+      "name": "Hospital Municipal Elvira Echavarría Castillo (Guerra)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_MARCELINO_VELEZ",
+      "name": "Hospital Dr. Marcelino Vélez Santana",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_VINICIO_CALVENT",
+      "name": "Hospital Dr. Vinicio Calventi",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_ELIAS_SANTANA_CENT",
+      "name": "Hospital Elías Santana Centro Cristiano de Servicios Médicos",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_DE_ENGOM",
+      "name": "Hospital Municipal de Engombe",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_RODOLFO_DE_LA_C",
+      "name": "Hospital Dr. Rodolfo De La Cruz Lora",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "GOB_PUNTO_GOB_OCCIDENTAL_MALL",
+      "name": "PUNTO GOB Occidental Mall",
+      "branch_type_code": "PUNTO_GOB"
+    },
+    {
+      "code": "PS_HOSPITAL_PROVINCIAL_DR_ANGE",
+      "name": "Hospital Provincial Dr. Ángel Contreras",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_YAMASA",
+      "name": "Hospital Municipal Yamasá",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_SANTO_CR",
+      "name": "Hospital Municipal Santo Cristo de los Milagros",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CENTRO_CLINICO_Y_DIAGNOSTIC",
+      "name": "Centro Clínico Y Diagnostico De Atención Primaria Villa Altagracia",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CENTRO_MEDICO_REGIONAL_AGUA",
+      "name": "Centro Médico Regional Aguasvivas",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_BARSEQUILLO_HAINA",
+      "name": "Hospital Barsequillo / Haina",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_JUAN_PABLO_PINA",
+      "name": "Hospital Juan Pablo Pina",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_CAMBITA_GARABITO",
+      "name": "Hospital Cambita Garabito",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_DE_NIZAO",
+      "name": "Hospital Municipal de Nizao",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_DE_YAGUA",
+      "name": "Hospital Municipal de Yaguate",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_NUESTRA_SRA_DE_REG",
+      "name": "Hospital Nuestra Sra. De Regla / Peravia-Baní",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_SAN_JOSE_DE_OCOA",
+      "name": "Hospital San José de Ocoa",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_INSTITUTO_REGIONAL_MATERNO",
+      "name": "Instituto Regional Materno Infantil y Especialidades Médicas (IRMIE)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CLINICA_COROMINAS",
+      "name": "Clínica Corominas",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CLINICA_UNION_MEDICA",
+      "name": "Clínica Unión Médica",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_ARTURO_GRULLON",
+      "name": "Hospital Arturo Grullón",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_CABRAL_Y_BAEZ",
+      "name": "Hospital Cabral y Báez",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_METROPOLITANO_DE_S",
+      "name": "Hospital Metropolitano de Santiago (HOMS)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_PRESIDENTE_ESTRELL",
+      "name": "Hospital Presidente Estrella Ureña",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_PROVINCIAL_DR_RICA",
+      "name": "Hospital Provincial Dr. Ricardo Limardo (Puerto Plata)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_RAMON_DE_LUNA_GASP",
+      "name": "Hospital Ramón de Luna (Gaspar Hernández)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_TORIBIO_BENCOSME_M",
+      "name": "Hospital Toribio Bencosme (Moca)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_VILLA_ISABELA_PUER",
+      "name": "Hospital Villa Isabela (Puerto Plata)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_INSTITUTO_MATERNO_INFANTIL",
+      "name": "Instituto Materno Infantil",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_INSTITUTO_ONCOLOGICO_REGION",
+      "name": "Instituto Oncológico Regional del Cibao",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_MEDICAP",
+      "name": "MEDICAP",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "GOB_PUNTO_GOB_SUPERMERCADO_LA",
+      "name": "PUNTO GOB Supermercado La Sirena",
+      "branch_type_code": "PUNTO_GOB"
+    },
+    {
+      "code": "PS_CENTRO_MATERNO_INFANTIL_CEM",
+      "name": "Centro Materno Infantil (CEMMI)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_GRUPO_MEDICO_SIGLO_21",
+      "name": "Grupo Médico Siglo 21",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_ALBERTO_GAUTREAUX",
+      "name": "Hospital Alberto Gautreaux",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_LEOPOLDO_POU",
+      "name": "Hospital Leopoldo Pou",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_PASCACIO_TORIBIO",
+      "name": "Hospital Pascacio Toribio",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_REGIONAL_SAN_VICEN",
+      "name": "Hospital Regional San Vicente de Paul",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_ONCOLOGICO_DEL_NORDESTE",
+      "name": "Oncológico del Nordeste",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_ELIO_FIALLO",
+      "name": "Hospital Dr. Elio Fiallo",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_JOSE_PEREZ",
+      "name": "Hospital Dr. José Pérez",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_GRAL_MELENCIANO",
+      "name": "Hospital Gral. Melenciano",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_DE_CABRA",
+      "name": "Hospital Municipal de Cabral",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_JULIA_SA",
+      "name": "Hospital Municipal Julia Santana",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_VICENTE",
+      "name": "Hospital Municipal Vicente Noble",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_JAIME_MOTA",
+      "name": "Hospital Jaime Mota",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_SAN_BARTOLOME",
+      "name": "Hospital San Bartolomé",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_ARISTY_FIALLO",
+      "name": "Hospital Dr. Aristy Fiallo",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_TEOFILO_HERNAND",
+      "name": "Hospital Dr. Teófilo Hernández",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_IMG_BAVARO",
+      "name": "Hospital IMG. Bávaro",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_JAIME_OLIVER_PINO",
+      "name": "Hospital Jaime Oliver Pino",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_LEOPOLDO",
+      "name": "Hospital Municipal Leopoldo Martínez",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_NUESTRA_SRA_LA_ALT",
+      "name": "Hospital Nuestra Sra. La Altagracia",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_ALEJANDRO_CABRAL",
+      "name": "Hospital Alejandro Cabral",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_FEDERICO_ARMANDO_A",
+      "name": "Hospital Federico Armando Aybar",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_TAIWAN",
+      "name": "Hospital Taiwan",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_ROSA_DUARTE",
+      "name": "Hospital Rosa Duarte",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CENTRO_MEDICO_GRAN_PODER_DE",
+      "name": "Centro Médico Gran Poder de Dios",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_GRAL_SANTIAGO_RODR",
+      "name": "Hospital Gral. Santiago Rodríguez",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_LUIS_L_BOGAERT",
+      "name": "Hospital Luis L. Bogaert",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_PADRE_FANTINO",
+      "name": "Hospital Padre Fantino",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_PROVINCIAL_RAMON_M",
+      "name": "Hospital Provincial Ramón Matías Mella",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_INMANOR_INSTITUTO_DE_MEDICI",
+      "name": "INMANOR (Instituto de Medicina Avanzada del Noroeste)",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CENTRO_MEDICO_PADRE_FANTINO",
+      "name": "Centro Médico Padre Fantino",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_CLINICA_DE_LA_CONCEPCION",
+      "name": "Clínica de la Concepción",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_DR_LUIS_MANUEL_MOR",
+      "name": "Hospital Dr. Luis Manuel Morillo King",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_INMACULADA_CONCEPC",
+      "name": "Hospital Inmaculada Concepción",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_MUNICIPAL_PEDRO_A",
+      "name": "Hospital Municipal Pedro A. Cespedes",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_PEDRO_E_DE_MARCHEN",
+      "name": "Hospital Pedro E. De Marchena",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_SIGIFREDO_ALBA_DOM",
+      "name": "Hospital Sigifredo Alba Dominguez",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "PS_HOSPITAL_TRAUMATOLOGICO_Y_Q",
+      "name": "Hospital Traumatológico Y Quirúrgico Prof. Juan Bosch",
+      "branch_type_code": "PUNTO_SERVICIO"
+    },
+    {
+      "code": "EXT_ALLENTOWN",
+      "name": "Allentown",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Estados Unidos"
+    },
+    {
+      "code": "EXT_BOSTON",
+      "name": "Boston",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Estados Unidos"
+    },
+    {
+      "code": "EXT_LAWRENCE",
+      "name": "Lawrence",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Estados Unidos"
+    },
+    {
+      "code": "EXT_MIAMI",
+      "name": "Miami",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Estados Unidos"
+    },
+    {
+      "code": "EXT_NEW_JERSEY",
+      "name": "New Jersey",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Estados Unidos"
+    },
+    {
+      "code": "EXT_NEW_YORK",
+      "name": "New York",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Estados Unidos"
+    },
+    {
+      "code": "EXT_ORLANDO",
+      "name": "Orlando",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Estados Unidos"
+    },
+    {
+      "code": "EXT_PHILADELPHIA",
+      "name": "Philadelphia",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Estados Unidos"
+    },
+    {
+      "code": "EXT_PUERTO_RICO",
+      "name": "Puerto Rico",
+      "branch_type_code": "CENTRO_EXTERIOR",
+      "region": "Puerto Rico"
+    }
+  ],
+  "visitor_types": [
+    {
+      "code": "CIUDADANO",
+      "name": "Ciudadano"
+    },
+    {
+      "code": "INVITADO",
+      "name": "Invitado"
+    },
+    {
+      "code": "REUNION_INSTITUCIONAL",
+      "name": "Reunión institucional"
+    },
+    {
+      "code": "PROVEEDOR",
+      "name": "Proveedor"
+    },
+    {
+      "code": "CONSULTOR",
+      "name": "Consultor"
+    },
+    {
+      "code": "CONTRATISTA",
+      "name": "Contratista"
+    },
+    {
+      "code": "CONTRATISTA_PERMANENTE",
+      "name": "Contratista permanente"
+    },
+    {
+      "code": "AUTORIDAD",
+      "name": "Autoridad"
+    },
+    {
+      "code": "TECNICO",
+      "name": "Técnico"
+    }
+  ],
+  "visit_reasons": [
+    {
+      "code": "CONSULTA_MEDICA",
+      "name": "Consulta médica"
+    },
+    {
+      "code": "ADMINISTRATIVO",
+      "name": "Administrativo"
+    },
+    {
+      "code": "ENTREGA_DE_DOCUMENTOS",
+      "name": "Entrega de documentos"
+    },
+    {
+      "code": "REUNION",
+      "name": "Reunión"
+    },
+    {
+      "code": "SOPORTE_TECNICO",
+      "name": "Soporte técnico"
+    },
+    {
+      "code": "VISITA_PERSONAL",
+      "name": "Visita personal"
+    },
+    {
+      "code": "AUDITORIA",
+      "name": "Auditoría"
+    },
+    {
+      "code": "OTRO",
+      "name": "Otro"
+    }
+  ]
+}

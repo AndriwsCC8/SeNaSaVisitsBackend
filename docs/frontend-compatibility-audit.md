@@ -1,5 +1,7 @@
 # Auditoría de compatibilidad backend ↔ frontend (Fase D2)
 
+Auditoría histórica previa a la integración de React con .NET. Los comandos y resultados de este informe corresponden a esa versión.
+
 Fecha: 2026-10-26. Alcance: solo el backend de este repositorio, contrastado con el inventario D1 del frontend (maqueta local sin HTTP). No se editó código funcional, no se crearon migraciones, no se ejecutaron bootstrap, seeds ni cargas, y no se conectó el frontend. **Ninguna integración ha sido probada**: el frontend no tiene cliente HTTP y el backend nunca ha sido invocado por él.
 
 Convención: **[C]** comprobado en código o por comando; **[D1]** afirmado por el informe del frontend (no verificado por mí); **[?]** desconocido.

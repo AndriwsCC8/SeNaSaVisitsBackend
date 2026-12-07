@@ -8,12 +8,13 @@ public sealed record BranchDto(long Id, string Code, string Name);
 public sealed record AssignmentDto(long Id, long BranchId, BranchDto Branch, DateTime ValidFrom, DateTime? ValidUntil, string Status, string? Reason);
 public sealed record UserDto(long Id, string Username, string? Email, string FirstName, string LastName,
     string? EmployeeCode, bool IsActive, DateTime CreatedAt, DateTime UpdatedAt, DateTime? DeactivatedAt,
-    IReadOnlyList<RoleDto> Roles, AssignmentDto? CurrentAssignment);
+    IReadOnlyList<RoleDto> Roles, AssignmentDto? CurrentAssignment, DateTime? LastAccessAt = null);
 public sealed record UserSearchRequest(PageRequest Page, string? Search = null, bool? IsActive = null, long? BranchId = null, string? RoleCode = null);
 public sealed record UserCreateRequest(string Username, string? Email, string FirstName, string LastName,
     string? EmployeeCode, string Password, string? RoleCode = null, long? BranchId = null, DateTime? AssignmentValidFrom = null);
 public sealed record UserUpdateRequest(FieldUpdate<string?> Email, FieldUpdate<string?> FirstName,
-    FieldUpdate<string?> LastName, FieldUpdate<string?> EmployeeCode, FieldUpdate<string?> RoleCode);
+    FieldUpdate<string?> LastName, FieldUpdate<string?> EmployeeCode, FieldUpdate<string?> RoleCode,
+    FieldUpdate<string?> Password = default);
 public sealed record UserAssignmentRequest(long BranchId, DateTime? ValidFrom = null, DateTime? ValidUntil = null, string? Reason = null);
 public sealed record UserTransferRequest(long NewBranchId, DateTime? EffectiveAt = null, string? Reason = null);
 
@@ -29,7 +30,7 @@ internal static class UserDtoMapper
             : null;
         return new UserDto(user.Id, user.Username, user.Email, user.FirstName, user.LastName,
             user.EmployeeCode, user.IsActive, user.CreatedAt, user.UpdatedAt, user.DeactivatedAt,
-            activeRoles, currentDto);
+            activeRoles, currentDto, user.LastAccessAt);
     }
 
     public static AssignmentDto ToDto(UserBranchAssignment assignment)

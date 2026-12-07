@@ -86,6 +86,7 @@ public sealed class UserManagementService(
         await EnsurePermission("MANAGE_USERS", null, cancellationToken).ConfigureAwait(false);
         return await transactions.ExecuteAsync(async ct =>
         {
+            await users.LockAdministrationAsync(ct).ConfigureAwait(false);
             var user = await GetUser(userId, ct).ConfigureAwait(false);
             var oldValues = new Dictionary<string, object?>();
             var newValues = new Dictionary<string, object?>();
@@ -116,6 +117,14 @@ public sealed class UserManagementService(
                 await ReplaceRole(userId, request.RoleCode.Value, currentUser.UserId, ct).ConfigureAwait(false);
                 newValues["role_code"] = request.RoleCode.Value;
             }
+            if (request.Password.IsSpecified && request.Password.Value is { } password)
+            {
+                InputValidators.StringLength(password, "password", 8, 256);
+                if (await IsSuperAdministrator(userId, ct).ConfigureAwait(false))
+                    await EnsureSuperAdministrator(currentUser.UserId, ct).ConfigureAwait(false);
+                user.PasswordHash = passwordHasher.Hash(password);
+                newValues["credentials_changed"] = true;
+            }
             user.UpdatedAt = Now();
             await users.SaveChangesAsync(user, ct).ConfigureAwait(false);
             await audit.RecordAsync(currentUser.UserId, "UPDATE_USER", "User", userId,
@@ -127,9 +136,28 @@ public sealed class UserManagementService(
     public async Task<UserDto> SetActiveAsync(long userId, bool active, AuditContext? auditContext, CancellationToken cancellationToken)
     {
         await EnsurePermission("MANAGE_USERS", null, cancellationToken).ConfigureAwait(false);
+        if (!active && userId == currentUser.UserId)
+            throw new ApplicationConflictException("You cannot deactivate your own account.");
+
         return await transactions.ExecuteAsync(async ct =>
         {
+            await users.LockAdministrationAsync(ct).ConfigureAwait(false);
             var user = await GetUser(userId, ct).ConfigureAwait(false);
+            if (user.IsActive == active) return MapUser(user);
+            if (!active && await IsSuperAdministrator(userId, ct).ConfigureAwait(false))
+            {
+                var now = Now();
+                var branchIds = user.BranchAssignments
+                    .Where(assignment => assignment.Branch is { IsActive: true } && assignment.IsEffectiveAt(now))
+                    .Select(assignment => assignment.BranchId).Distinct().ToArray();
+                if (branchIds.Length != 1)
+                    throw new ApplicationConflictException("The superadministrator must have a current active office before deactivation.");
+
+                var candidates = await users.SearchAsync(new UserSearchCriteria(null, true, branchIds[0], "SUPER_ADMIN", now),
+                    1, 2, ct).ConfigureAwait(false);
+                if (!candidates.Items.Any(candidate => candidate.Id != userId))
+                    throw new ApplicationConflictException("Another active superadministrator at the same office is required.");
+            }
             user.IsActive = active;
             user.DeactivatedAt = active ? null : Now();
             user.UpdatedAt = Now();
@@ -139,6 +167,35 @@ public sealed class UserManagementService(
                 newValues: new Dictionary<string, object?> { ["is_active"] = active }, context: auditContext,
                 cancellationToken: ct).ConfigureAwait(false);
             return MapUser(await GetUser(userId, ct).ConfigureAwait(false));
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteAsync(long userId, AuditContext? auditContext, CancellationToken cancellationToken)
+    {
+        await EnsurePermission("MANAGE_USERS", null, cancellationToken).ConfigureAwait(false);
+        await EnsureSuperAdministrator(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        if (userId == currentUser.UserId)
+            throw new ApplicationConflictException("You cannot delete your own user.");
+
+        await transactions.ExecuteAsync(async ct =>
+        {
+            await users.LockAdministrationAsync(ct).ConfigureAwait(false);
+            var user = await GetUser(userId, ct).ConfigureAwait(false);
+            if (await IsSuperAdministrator(userId, ct).ConfigureAwait(false))
+                throw new ApplicationConflictException("A superadministrator cannot be deleted.");
+
+            var now = Now();
+            var wasActive = user.IsActive;
+            user.IsActive = false;
+            user.DeactivatedAt ??= now;
+            user.DeletedAt = now;
+            user.UpdatedAt = now;
+            await users.SaveChangesAsync(user, ct).ConfigureAwait(false);
+            await audit.RecordAsync(currentUser.UserId, "DELETE_USER", "User", user.Id,
+                oldValues: new Dictionary<string, object?> { ["is_active"] = wasActive },
+                newValues: new Dictionary<string, object?> { ["is_active"] = false, ["deleted_at"] = now },
+                context: auditContext, cancellationToken: ct).ConfigureAwait(false);
+            return true;
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -182,6 +239,7 @@ public sealed class UserManagementService(
         var effectiveAt = request.EffectiveAt is null ? Now() : ApplicationTime.ToUtc(request.EffectiveAt.Value);
         var created = await transactions.ExecuteWithTransactionAsync(async (transaction, ct) =>
         {
+            await users.LockAdministrationAsync(ct).ConfigureAwait(false);
             // This protected read is the sole source of truth for conflict checks and the audit's prior branch.
             var history = await assignments.GetHistoryForTransferAsync(userId, transaction, ct).ConfigureAwait(false);
             var current = history.Where(item => item.IsEffectiveAt(effectiveAt)).ToArray();
@@ -270,7 +328,19 @@ public sealed class UserManagementService(
         var role = await roles.GetByCodeAsync(roleCode, cancellationToken).ConfigureAwait(false)
             ?? throw new ApplicationNotFoundException("The requested role does not exist.");
         if (!role.IsActive) throw new ApplicationValidationException("The requested role is inactive.");
+        if (role.Code == "SUPER_ADMIN" || await IsSuperAdministrator(userId, cancellationToken).ConfigureAwait(false))
+            await EnsureSuperAdministrator(actorId, cancellationToken).ConfigureAwait(false);
         await roles.ReplaceActiveRoleAsync(userId, role, actorId, Now(), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> IsSuperAdministrator(long userId, CancellationToken cancellationToken) =>
+        (await roles.ListActiveForUserAsync(userId, cancellationToken).ConfigureAwait(false))
+            .Any(role => role.Code == "SUPER_ADMIN");
+
+    private async Task EnsureSuperAdministrator(long userId, CancellationToken cancellationToken)
+    {
+        if (!await IsSuperAdministrator(userId, cancellationToken).ConfigureAwait(false))
+            throw new ApplicationForbiddenException("This operation requires an active superadministrator role.");
     }
 
     private async Task<User> GetUser(long userId, CancellationToken cancellationToken) =>

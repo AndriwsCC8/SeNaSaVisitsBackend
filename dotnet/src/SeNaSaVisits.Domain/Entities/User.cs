@@ -20,6 +20,10 @@ public sealed class User : TimestampedEntity
 
     public DateTime? DeactivatedAt { get; set; }
 
+    public DateTime? DeletedAt { get; set; }
+
+    public DateTime? LastAccessAt { get; set; }
+
     public ICollection<UserRole> UserRoles { get; } = new List<UserRole>();
 
     public ICollection<UserRole> AssignedUserRoles { get; } = new List<UserRole>();

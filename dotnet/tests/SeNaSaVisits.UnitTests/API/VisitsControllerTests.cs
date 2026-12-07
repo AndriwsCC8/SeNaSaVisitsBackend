@@ -24,7 +24,7 @@ using SeNaSaVisits.Domain.ValueObjects;
 
 namespace SeNaSaVisits.UnitTests.API;
 
-public sealed class VisitsControllerTests
+public sealed partial class VisitsControllerTests
 {
     private const string Secret = "test-jwt-secret-not-for-production-12345";
     private static readonly DateTime Now = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
@@ -52,7 +52,7 @@ public sealed class VisitsControllerTests
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>() is not null)
             .ToArray();
-        Assert.Equal(31, endpoints.Length);
+        Assert.Equal(41, endpoints.Length);
         Assert.Equal(6, endpoints.Count(endpoint => endpoint.RoutePattern.RawText?.StartsWith("api/visits", StringComparison.Ordinal) == true));
 
         var swagger = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
@@ -77,7 +77,7 @@ public sealed class VisitsControllerTests
         using var factory = new VisitsApiFactory();
         factory.State.GrantRole("VIEW_VISITS", "VIEW_VISITOR_CONTACT");
         var response = await factory.AuthenticatedClient().GetAsync(
-            "/api/visits?page=1&page_size=1&status=ACTIVE&visitor_id=33&reason_id=44&date_from=2026-12-03T11%3A00%3A00Z&date_to=2026-12-03T13%3A00%3A00%2B01%3A00&search=Main&branch_id=8");
+            "/api/visits?page=1&page_size=1&status=ACTIVE&visitor_id=33&reason_id=44&date_from=2026-12-03T11%3A00%3A00Z&date_to=2026-12-03T13%3A00%3A00%2B01%3A00&search=Main&branch_id=7");
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -276,7 +276,10 @@ public sealed class VisitsControllerTests
         factory.State.GrantRole("VIEW_VISITS", "UPDATE_VISIT");
         var client = factory.AuthenticatedClient();
 
-        var list = await client.GetAsync("/api/visits?branch_id=8");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/visits?branch_id=8")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/visits/501?branch_id=8")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PatchAsync("/api/visits/501?branch_id=8", Json("{}"))).StatusCode);
+        var list = await client.GetAsync("/api/visits");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var body = await list.Content.ReadAsStringAsync();
         Assert.Contains("\"id\":501", body);
@@ -413,6 +416,7 @@ public sealed class VisitsControllerTests
             builder.UseSetting("SqlServer:ConnectionString", "Server=unused;Database=unused;Integrated Security=True;TrustServerCertificate=True");
             builder.ConfigureTestServices(services =>
             {
+                ConfigureDatabaseHealthDouble(services, State.DatabaseHealth);
                 services.RemoveAll<IUserRepository>();
                 services.AddSingleton<IUserRepository>(State.Users);
                 services.RemoveAll<IVisitRepository>();
@@ -427,6 +431,12 @@ public sealed class VisitsControllerTests
                 services.AddSingleton<ITransactionRunner>(State.Transactions);
                 services.RemoveAll<IAuditWriter>();
                 services.AddSingleton<IAuditWriter>(State.Audit);
+                services.RemoveAll<IAuditReader>();
+                services.AddSingleton<IAuditReader>(State.AuditReader);
+                services.RemoveAll<IDashboardReader>();
+                services.AddSingleton<IDashboardReader>(State.Dashboard);
+                services.RemoveAll<IVisitReportReader>();
+                services.AddSingleton<IVisitReportReader>(State.Reports);
                 services.RemoveAll<IClock>();
                 services.AddSingleton<IClock>(new FakeClock());
                 services.RemoveAll<VisitManagementService>();
@@ -444,6 +454,10 @@ public sealed class VisitsControllerTests
         public FakeAssignments Assignments { get; } = new();
         public FakeTransactions Transactions { get; } = new();
         public FakeAudit Audit { get; } = new();
+        public FakeAuditReader AuditReader { get; } = new();
+        public DashboardReadDouble Dashboard { get; } = new();
+        public VisitReportReadDouble Reports { get; } = new();
+        public DatabaseHealthDouble DatabaseHealth { get; } = new();
 
         public VisitsTestState()
         {
@@ -475,6 +489,7 @@ public sealed class VisitsControllerTests
 
     private sealed class FakeUsers : IUserRepository
     {
+        public Task LockAdministrationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public bool IsActive { get; set; } = true;
         private readonly User user = new() { Id = 77, Username = "fictional-actor", FirstName = "Test", LastName = "Actor", PasswordHash = "not-used", IsActive = true, CreatedAt = Now, UpdatedAt = Now };
         public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken) => Task.FromResult<User?>(userId == user.Id && IsActive ? user : null);

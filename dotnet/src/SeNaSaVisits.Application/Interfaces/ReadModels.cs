@@ -10,7 +10,10 @@ public interface ICatalogReader
     Task<IReadOnlyList<VisitorType>> ListVisitorTypesAsync(bool includeInactive, CancellationToken cancellationToken);
     Task<IReadOnlyList<VisitReason>> ListVisitReasonsAsync(bool includeInactive, CancellationToken cancellationToken);
     Task<IReadOnlyList<Role>> ListRolesAsync(bool includeInactive, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RolePermissionCatalogRow>> ListRolePermissionsAsync(CancellationToken cancellationToken);
 }
+
+public sealed record RolePermissionCatalogRow(long RoleId, string Code, string Name, string Scope, bool Granted);
 
 public sealed record DashboardAggregate(
     int TotalVisits, int ActiveVisits, int CompletedVisits, int CancelledVisits, int UniqueVisitors);

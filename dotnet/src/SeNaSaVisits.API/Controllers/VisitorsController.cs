@@ -13,6 +13,9 @@ namespace SeNaSaVisits.API.Controllers;
 [Route("api/visitors")]
 public sealed class VisitorsController(VisitorManagementService visitors) : ControllerBase
 {
+    [FromQuery(Name = "branch_id")]
+    public long? AssertedBranchId { get; set; }
+
     [HttpGet]
     [ProducesResponseType(typeof(PageResult<VisitorDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PageResult<VisitorDto>>> List(
@@ -24,37 +27,37 @@ public sealed class VisitorsController(VisitorManagementService visitors) : Cont
         CancellationToken cancellationToken = default)
     {
         var result = await visitors.SearchAsync(
-            new VisitorSearchRequest(new PageRequest(page, pageSize), search, isActive, visitorTypeId), cancellationToken).ConfigureAwait(false);
+            new VisitorSearchRequest(new PageRequest(page, pageSize), search, isActive, visitorTypeId), cancellationToken, AssertedBranchId).ConfigureAwait(false);
         return Ok(result);
     }
 
-    [HttpGet("{visitorId:long}")]
+    [HttpGet("{visitor_id}")]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<VisitorDto>> Get(long visitorId, CancellationToken cancellationToken) =>
-        Ok(await visitors.GetAsync(visitorId, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<VisitorDto>> Get([FromRoute(Name = "visitor_id")] long visitorId, CancellationToken cancellationToken) =>
+        Ok(await visitors.GetAsync(visitorId, cancellationToken, AssertedBranchId).ConfigureAwait(false));
 
     [HttpPost]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status201Created)]
     public async Task<ActionResult<VisitorDto>> Create(VisitorCreateRequest request, CancellationToken cancellationToken)
     {
-        var result = await visitors.CreateAsync(request, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false);
+        var result = await visitors.CreateAsync(request, AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false);
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
-    [HttpPatch("{visitorId:long}")]
+    [HttpPatch("{visitor_id}")]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<VisitorDto>> Update(long visitorId, VisitorUpdateHttpRequest request, CancellationToken cancellationToken) =>
-        Ok(await visitors.UpdateAsync(visitorId, request.ToApplicationRequest(), AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<VisitorDto>> Update([FromRoute(Name = "visitor_id")] long visitorId, VisitorUpdateHttpRequest request, CancellationToken cancellationToken) =>
+        Ok(await visitors.UpdateAsync(visitorId, request.ToApplicationRequest(), AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
 
-    [HttpPost("{visitorId:long}/activate")]
+    [HttpPost("{visitor_id}/activate")]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<VisitorDto>> Activate(long visitorId, CancellationToken cancellationToken) =>
-        Ok(await visitors.SetActiveAsync(visitorId, true, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<VisitorDto>> Activate([FromRoute(Name = "visitor_id")] long visitorId, CancellationToken cancellationToken) =>
+        Ok(await visitors.SetActiveAsync(visitorId, true, AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
 
-    [HttpPost("{visitorId:long}/deactivate")]
+    [HttpPost("{visitor_id}/deactivate")]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<VisitorDto>> Deactivate(long visitorId, CancellationToken cancellationToken) =>
-        Ok(await visitors.SetActiveAsync(visitorId, false, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<VisitorDto>> Deactivate([FromRoute(Name = "visitor_id")] long visitorId, CancellationToken cancellationToken) =>
+        Ok(await visitors.SetActiveAsync(visitorId, false, AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
 
     private AuditContext AuditContextFromRequest() => new(
         HttpContext.Connection.RemoteIpAddress?.ToString(),

@@ -8,7 +8,7 @@ namespace SeNaSaVisits.UnitTests.API;
 public sealed class UsersControllerTests
 {
     [Fact]
-    public void ExposesExactlyTheTenPythonUserRoutesAndRequiresAuthentication()
+    public void ExposesUserRoutesIncludingDeletionAndRequiresAuthentication()
     {
         Assert.NotNull(typeof(UsersController).GetCustomAttributes(typeof(AuthorizeAttribute), true).SingleOrDefault());
         var routes = typeof(UsersController).GetMethods()
@@ -19,9 +19,10 @@ public sealed class UsersControllerTests
 
         Assert.Equal(
         [
-            "GET ", "GET {userId:long}", "GET {userId:long}/assignments", "GET {userId:long}/roles",
-            "PATCH {userId:long}", "POST ", "POST {userId:long}/activate", "POST {userId:long}/assignments",
-            "POST {userId:long}/deactivate", "POST {userId:long}/transfer"
+            "DELETE {user_id}",
+            "GET ", "GET {user_id}", "GET {user_id}/assignments", "GET {user_id}/roles",
+            "PATCH {user_id}", "POST ", "POST {user_id}/activate", "POST {user_id}/assignments",
+            "POST {user_id}/deactivate", "POST {user_id}/transfer"
         ], routes);
     }
 

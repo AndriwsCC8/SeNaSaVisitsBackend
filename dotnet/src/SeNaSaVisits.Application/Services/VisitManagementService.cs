@@ -18,11 +18,11 @@ public sealed class VisitManagementService(
     ITransactionRunner transactions,
     AuditService audit)
 {
-    public async Task<PageResult<VisitDto>> SearchAsync(VisitSearchRequest request, CancellationToken cancellationToken)
+    public async Task<PageResult<VisitDto>> SearchAsync(VisitSearchRequest request, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
         request.Page.Validate();
         InputValidators.MaxLength(request.Search, 100, "search");
-        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_VISITS", context.BranchId, cancellationToken).ConfigureAwait(false);
         DateTime? from = request.DateFrom is null ? null : ApplicationTime.ToUtc(request.DateFrom.Value);
         DateTime? to = request.DateTo is null ? null : ApplicationTime.ToUtc(request.DateTo.Value);
@@ -36,16 +36,16 @@ public sealed class VisitManagementService(
             request.Page.Page, request.Page.PageSize);
     }
 
-    public async Task<VisitDto> GetAsync(long visitId, CancellationToken cancellationToken)
+    public async Task<VisitDto> GetAsync(long visitId, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_VISITS", context.BranchId, cancellationToken).ConfigureAwait(false);
         return VisitDtoMapper.ToDto(await GetVisit(visitId, context.BranchId, cancellationToken).ConfigureAwait(false));
     }
 
-    public async Task<VisitDto> CreateAsync(VisitCreateRequest request, AuditContext? auditContext, CancellationToken cancellationToken)
+    public async Task<VisitDto> CreateAsync(VisitCreateRequest request, AuditContext? auditContext, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "CREATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
         var visitor = await references.GetVisitorAsync(request.VisitorId, cancellationToken).ConfigureAwait(false)
             ?? throw new ApplicationNotFoundException("The requested visitor does not exist.");
@@ -88,9 +88,9 @@ public sealed class VisitManagementService(
     }
 
     public async Task<VisitDto> UpdateAsync(long visitId, VisitUpdateRequest request,
-        AuditContext? auditContext, CancellationToken cancellationToken)
+        AuditContext? auditContext, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
         var savedVisit = await transactions.ExecuteWithTransactionAsync(async (transaction, ct) =>
         {
@@ -124,9 +124,9 @@ public sealed class VisitManagementService(
     }
 
     public async Task<VisitDto> CompleteAsync(long visitId, VisitCompleteRequest request,
-        AuditContext? auditContext, CancellationToken cancellationToken)
+        AuditContext? auditContext, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
         var savedVisit = await transactions.ExecuteWithTransactionAsync(async (transaction, ct) =>
         {
@@ -150,9 +150,9 @@ public sealed class VisitManagementService(
     }
 
     public async Task<VisitDto> CancelAsync(long visitId, VisitCancelRequest request,
-        AuditContext? auditContext, CancellationToken cancellationToken)
+        AuditContext? auditContext, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
         InputValidators.StringLength(request.CancellationReason, "cancellation_reason", 1, 500);
         var savedVisit = await transactions.ExecuteWithTransactionAsync(async (transaction, ct) =>

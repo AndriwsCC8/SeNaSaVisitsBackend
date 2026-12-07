@@ -1,8 +1,8 @@
 # Contrato de la API SeNaSa Visits
 
-Este documento describe lo que el backend **implementa hoy** (código y OpenAPI de `/openapi.json`). No describe el frontend: no se ha inspeccionado ningún código React/Vite, por lo que no se afirma compatibilidad con sus formularios. Todos los ejemplos usan datos **sintéticos**.
+Este documento describe el contrato HTTP del backend .NET. Todos los ejemplos usan datos sintéticos.
 
-Base: `http://localhost:8000`, prefijo `/api`. Documentación interactiva: `/docs`.
+En desarrollo, la API escucha en `http://localhost:5045`, con prefijo `/api`. La documentación interactiva está en `/swagger` y el JSON de OpenAPI en `/swagger/v1/swagger.json`.
 
 ## 1. Convenciones comunes
 
@@ -18,20 +18,16 @@ Base: `http://localhost:8000`, prefijo `/api`. Documentación interactiva: `/doc
 Errores funcionales (401, 403, 404, 409, y 422 de reglas de negocio) usan:
 
 ```json
-{ "detail": "Mensaje legible en español" }
+{ "detail": "Resource not found." }
 ```
 
-Los `422` de validación de FastAPI/Pydantic (tipos, campos faltantes, límites, parámetros) usan **otro formato**: `detail` es una lista y cada entrada puede incluir `input` con el valor enviado:
+Los `422` de binding y tipos usan un texto genérico en `detail`:
 
 ```json
-{
-  "detail": [
-    { "type": "missing", "loc": ["body", "first_name"], "msg": "Field required", "input": { "last_name": "Ejemplo" } }
-  ]
-}
+{ "detail": "Request validation failed." }
 ```
 
-El cliente debe aceptar ambas formas de `detail`. Los mensajes funcionales están en español y no son códigos estables; no los use para lógica. Un fallo interno responde `500` con `{"detail": "Ha ocurrido un error interno. Intente de nuevo más tarde."}` sin detalles.
+El cliente debe usar el código HTTP para decidir cómo responder. Un `401` de autenticación puede venir sin cuerpo. Los errores internos devuelven un mensaje genérico.
 
 | Código | Significado |
 |---|---|
@@ -70,7 +66,7 @@ Respuesta `200`:
 
 ### Token
 - Se envía como `Authorization: Bearer <access_token>`. OpenAPI declara solo el esquema HTTP Bearer.
-- Claims: `sub` (id de usuario), `type: "access"`, `iat`, `exp`. Duración: `ACCESS_TOKEN_EXPIRE_MINUTES` (30 por defecto).
+- Claims: `sub` (id de usuario), `type: "access"`, `iat`, `exp`. Duración: `Jwt:AccessTokenExpireMinutes` (30 por defecto).
 - Al expirar, cualquier ruta protegida responde `401`; el cliente debe volver a autenticar. **No existen refresh ni logout.** El backend revalida en cada petición que el usuario exista y esté activo.
 
 ### `GET /api/auth/me`
@@ -79,7 +75,9 @@ Devuelve el mismo objeto `user` del login (id, username, first_name, last_name, 
 ### `GET /api/auth/permissions/{permission_code}?branch_id=`
 Diagnóstico: `{ "permission": "VIEW_VISITS", "allowed": true }`. Para permisos `BRANCH` envíe el `branch_id` de la asignación; para `GLOBAL` omítalo (con `branch_id` responde `allowed: false`). No concede acceso. **Falta** un endpoint que devuelva todos los permisos efectivos del usuario; el frontend solo puede preguntarlos de uno en uno o inferirlos del rol (no recomendado).
 
-### Catálogo de permisos (`scripts/permission_catalog.py`)
+### Catálogo de permisos
+
+El catálogo se instala con [los comandos de inicialización .NET](../dotnet/docs/initial-provisioning.md).
 | Permiso | Ámbito |
 |---|---|
 | `VIEW_VISITS`, `CREATE_VISIT`, `UPDATE_VISIT`, `DELETE_VISIT` (sin ruta) | BRANCH |
@@ -198,7 +196,7 @@ Por defecto solo registros activos. `include_inactive=true` exige el permiso de 
 | `GET /api/visit-reasons` | BRANCH: `VIEW_VISITS`, `CREATE_VISIT`, `UPDATE_VISIT` o `VIEW_REPORTS`; GLOBAL: `VIEW_GLOBAL_REPORTS` o `MANAGE_VISIT_REASONS` | `MANAGE_VISIT_REASONS` | `id`, `code`, `name`, `is_active` |
 | `GET /api/roles` | `MANAGE_USERS` | No existe: solo roles activos | `id`, `code`, `name` |
 
-`403` si el usuario no tiene ningún permiso relevante o tiene solo permisos BRANCH sin asignación vigente. No hay `GET /api/permissions` ni endpoints de escritura de catálogos: los datos se cargan con `scripts.load_reference_data`.
+`403` si el usuario no tiene ningún permiso relevante o tiene solo permisos BRANCH sin asignación vigente. Los catálogos se cargan mediante `SeNaSaVisits.Migrations load-reference-data`.
 
 ## 7. Dashboard (`/api/dashboard/...`)
 
@@ -231,11 +229,11 @@ Respuesta: `id`, `actor_user_id`, `action`, `entity_type`, `entity_id`, `branch_
 
 **Campos de una visita:** solo los de `VisitResponse`. `destination` y `visited_person` son texto libre: no existe catálogo de departamentos ni de empleados visitados. No existen en el modelo: número de carné/gafete, vehículo, acompañantes, fotografía, firma, cita previa ni prerregistro. Si un formulario de recepción los necesita, **requieren decisión institucional y un cambio de esquema** (no se han inventado).
 
-**Pendiente de validar contra el frontend real:** nombres de campos y formularios, qué pantallas exigen permisos de forma individual (no hay endpoint de permisos efectivos), formato de fechas esperado y manejo del `detail` doble de los 422.
+El frontend usa el diagnóstico individual de permisos efectivos para habilitar sus módulos. Los flujos de acceso, visitas, visitantes, usuarios y reportes se verificaron en navegador contra SQL Server de pruebas.
 
 **Decisiones institucionales abiertas:**
 1. Qué roles reciben `VIEW_VISITOR_CONTACT` (hoy solo `SUPER_ADMIN` y `ADMIN`; `RECEPTIONIST` lo ve enmascarado).
 2. Si `RECEPTIONIST` debe tener `UPDATE_VISIT` (hoy no puede completar ni cancelar visitas) y `VIEW_REPORTS`.
 3. Quién administra tipos de visitante y motivos (`MANAGE_VISITOR_TYPES`, `MANAGE_VISIT_REASONS`: hoy solo `SUPER_ADMIN`/`ADMIN`, y no hay rutas de escritura).
 4. Día local vs. UTC en `visits-by-day`.
-5. Datos oficiales: sucursales, tipos y motivos (se cargan con `scripts.load_reference_data`; el repositorio solo incluye una plantilla de ejemplo).
+5. Datos oficiales: sucursales, tipos y motivos. La [inicialización .NET](../dotnet/docs/initial-provisioning.md) acepta el archivo oficial y rechaza la plantilla de ejemplo al aplicar.

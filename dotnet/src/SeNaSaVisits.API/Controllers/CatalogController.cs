@@ -17,7 +17,8 @@ public sealed class CatalogController(CatalogService catalogs) : ControllerBase
         var items = await catalogs.ListBranchesAsync(includeInactive, cancellationToken).ConfigureAwait(false);
         return Ok(items.Select(item => new BranchCatalogResponse(
             item.Id, item.Code, item.Name, item.BranchTypeId ?? throw new InvalidOperationException("Branch catalog item is missing branch_type_id."),
-            item.IsActive ?? throw new InvalidOperationException("Branch catalog item is missing is_active."))).ToArray());
+            item.IsActive ?? throw new InvalidOperationException("Branch catalog item is missing is_active."),
+            item.Region, item.Address, item.Phone)).ToArray());
     }
 
     [HttpGet("api/branch-types")]
@@ -48,8 +49,8 @@ public sealed class CatalogController(CatalogService catalogs) : ControllerBase
     }
 
     [HttpGet("api/roles")]
-    [ProducesResponseType(typeof(IReadOnlyList<RoleDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<RoleDto>>> Roles(CancellationToken cancellationToken = default)
+    [ProducesResponseType(typeof(IReadOnlyList<RoleCatalogDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<RoleCatalogDto>>> Roles(CancellationToken cancellationToken = default)
     {
         return Ok(await catalogs.ListRolesAsync(cancellationToken).ConfigureAwait(false));
     }
@@ -60,4 +61,5 @@ public sealed class CatalogController(CatalogService catalogs) : ControllerBase
 
 public sealed record SimpleCatalogResponse(long Id, string Code, string Name, bool IsActive);
 
-public sealed record BranchCatalogResponse(long Id, string Code, string Name, long BranchTypeId, bool IsActive);
+public sealed record BranchCatalogResponse(long Id, string Code, string Name, long BranchTypeId, bool IsActive,
+    string? Region = null, string? Address = null, string? Phone = null);

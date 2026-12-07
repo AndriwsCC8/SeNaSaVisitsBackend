@@ -22,7 +22,7 @@ public sealed class SqlAuditReader(ISqlConnectionFactory factory, ISqlTransactio
         var where = predicates.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", predicates);
         var countSql = $"SELECT COUNT_BIG(1) FROM audit_logs{where};";
         var listSql = $"SELECT id, actor_user_id, action, entity_type, entity_id, branch_id, old_values, new_values, ip_address, user_agent, correlation_id, created_at FROM audit_logs{where} ORDER BY created_at DESC, id DESC OFFSET @offset ROWS FETCH NEXT @page_size ROWS ONLY;";
-        parameters.Add(SqlExecution.Parameter("@offset", SqlDbType.Int, Math.Max(0, page - 1) * pageSize));
+        parameters.Add(SqlExecution.Parameter("@offset", SqlDbType.BigInt, Math.Max(0L, (long)page - 1) * pageSize));
         parameters.Add(SqlExecution.Parameter("@page_size", SqlDbType.Int, pageSize));
         return await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
         {

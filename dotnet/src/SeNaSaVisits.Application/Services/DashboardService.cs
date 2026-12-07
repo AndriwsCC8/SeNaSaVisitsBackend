@@ -48,7 +48,8 @@ public sealed class DashboardService(
         if (await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_GLOBAL_REPORTS", null, cancellationToken).ConfigureAwait(false))
             return new DashboardScopeDto(null, true);
         var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
-        await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_REPORTS", branch.BranchId, cancellationToken).ConfigureAwait(false);
+        if (!await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_DASHBOARD", branch.BranchId, cancellationToken).ConfigureAwait(false))
+            await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_REPORTS", branch.BranchId, cancellationToken).ConfigureAwait(false);
         return new DashboardScopeDto(branch.BranchId, false);
     }
 

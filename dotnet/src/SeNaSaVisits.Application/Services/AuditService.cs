@@ -17,6 +17,13 @@ public sealed class AuditService(IAuditWriter writer, IClock clock)
         "authorization", "secret", "apikey", "credentials"
     };
 
+    private static readonly HashSet<string> SensitiveReadKeys = new(StringComparer.Ordinal)
+    {
+        "email", "emailaddress", "phone", "phonenumber", "mobilephone", "identification",
+        "identificationnormalized", "employeecode", "jwtsecret", "jwtkey", "secretkey",
+        "connectionstring", "connectionstrings", "clientsecret", "privatekey"
+    };
+
     public async Task RecordAsync(long? actorUserId, string action, string entityType, long? entityId = null,
         long? branchId = null, IReadOnlyDictionary<string, object?>? oldValues = null,
         IReadOnlyDictionary<string, object?>? newValues = null, AuditContext? context = null,
@@ -59,9 +66,10 @@ public sealed class AuditService(IAuditWriter writer, IClock clock)
         try
         {
             using var document = JsonDocument.Parse(serialized);
-            object? parsed = ConvertJson(document.RootElement);
-            var wrapper = parsed as IReadOnlyDictionary<string, object?> ?? new Dictionary<string, object?> { ["value"] = parsed };
-            return Serialize(wrapper);
+            // Audit writers produce objects. Do not expose unstructured historical values as metadata.
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                ? Serialize((IReadOnlyDictionary<string, object?>?)ConvertJson(document.RootElement))
+                : null;
         }
         catch (JsonException)
         {
@@ -103,7 +111,9 @@ public sealed class AuditService(IAuditWriter writer, IClock clock)
 
     private static object? ConvertJson(JsonElement element) => element.ValueKind switch
     {
-        JsonValueKind.Object => Redact(element.EnumerateObject().Select(property => new KeyValuePair<string, object?>(property.Name, ConvertJson(property.Value)))),
+        JsonValueKind.Object => Redact(element.EnumerateObject()
+            .Where(property => !SensitiveReadKeys.Contains(NormalizeKey(property.Name)))
+            .Select(property => new KeyValuePair<string, object?>(property.Name, ConvertJson(property.Value)))),
         JsonValueKind.Array => element.EnumerateArray().Select(ConvertJson).ToArray(),
         JsonValueKind.String => element.GetString(),
         JsonValueKind.Number => element.TryGetInt64(out var number) ? number : element.GetDouble(),

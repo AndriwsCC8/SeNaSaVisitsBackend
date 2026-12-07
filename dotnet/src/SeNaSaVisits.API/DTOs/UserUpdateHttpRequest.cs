@@ -23,12 +23,16 @@ public sealed class UserUpdateHttpRequest
     [JsonPropertyName("role_code")]
     public JsonElement RoleCode { get; init; }
 
+    [JsonPropertyName("password")]
+    public JsonElement Password { get; init; }
+
     public UserUpdateRequest ToApplicationRequest() => new(
         ReadString(Email, "email", maxLength: 254),
         ReadString(FirstName, "first_name", minLength: 1, maxLength: 100),
         ReadString(LastName, "last_name", minLength: 1, maxLength: 100),
         ReadString(EmployeeCode, "employee_code", maxLength: 50),
-        ReadString(RoleCode, "role_code", maxLength: 50));
+        ReadString(RoleCode, "role_code", maxLength: 50),
+        ReadString(Password, "password", minLength: 8, maxLength: 256));
 
     private static FieldUpdate<string?> ReadString(JsonElement element, string field, int minLength = 0, int maxLength = int.MaxValue)
     {

@@ -14,7 +14,6 @@ public sealed class AuditQueryService(
     {
         await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_AUDIT_LOGS", null, cancellationToken).ConfigureAwait(false);
         request.Page.Validate();
-        if (request.Page.PageSize > 100) throw new ApplicationValidationException("page_size must not exceed 100.");
         if (request.Action?.Length > 60) throw new ApplicationValidationException("action exceeds its maximum length.");
         if (request.EntityType?.Length > 80) throw new ApplicationValidationException("entity_type exceeds its maximum length.");
         DateTime? from = request.DateFrom is null ? null : ApplicationTime.ToUtc(request.DateFrom.Value);
@@ -22,8 +21,9 @@ public sealed class AuditQueryService(
         if (from is not null && to is not null && from >= to)
             throw new ApplicationValidationException("date_to must be later than date_from; the upper bound is exclusive.");
 
-        var result = await reader.SearchAsync(new AuditSearchCriteria(request.ActorUserId, request.Action,
-            request.EntityType, request.EntityId, request.BranchId, from, to),
+        var result = await reader.SearchAsync(new AuditSearchCriteria(request.ActorUserId,
+            request.Action is "" ? null : request.Action,
+            request.EntityType is "" ? null : request.EntityType, request.EntityId, request.BranchId, from, to),
             request.Page.Page, request.Page.PageSize, cancellationToken).ConfigureAwait(false);
         var items = result.Items.Select(log => new AuditDto(log.Id, log.ActorUserId, log.Action, log.EntityType,
             log.EntityId, log.BranchId, AuditService.RedactSerialized(log.OldValues),

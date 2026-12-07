@@ -315,6 +315,8 @@ Se revisaron todos los archivos bajo `dotnet/src/SeNaSaVisits.Infrastructure/`, 
 
 Las consultas paginadas que ejecutaban `COUNT` y listado reutilizaban las mismas instancias de `SqlParameter` en dos `SqlCommand` mientras el primero seguía vivo. `SqlClient` puede rechazar que un parámetro pertenezca a más de una colección, por lo que se añadió `SqlExecution.CloneParameters` y se aplicó a auditoría, usuarios, visitantes y reportes. Se incorporó una prueba offline que verifica que los clones son independientes y conservan nombre, tipo, tamaño y valor.
 
+**Actualización de la fase 4C.** La certificación posterior en SQL Server local aislado y sus límites constan en [el informe de fase 4C](phase-4c-sql-server-certification.md).
+
 No se detectaron secretos codificados, `SELECT *`, concatenación de valores de entrada en SQL, conexiones globales compartidas, registros DI duplicados, dependencias circulares ni modificaciones fuera del alcance autorizado. Las cláusulas dinámicas existentes se construyen únicamente con fragmentos constantes controlados y sus valores se mantienen parametrizados.
 
 ### Pruebas y dependencias

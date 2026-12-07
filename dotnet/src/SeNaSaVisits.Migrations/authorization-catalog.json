@@ -1,0 +1,241 @@
+{
+  "roles": [
+    {
+      "code": "SUPER_ADMIN",
+      "name": "Superadministrador",
+      "description": "Acceso materializado mediante todos los permisos aprobados."
+    },
+    {
+      "code": "ADMIN",
+      "name": "Administrador",
+      "description": "Administraci\u00f3n institucional mediante permisos expl\u00edcitos."
+    },
+    {
+      "code": "RECEPTIONIST",
+      "name": "Recepcionista",
+      "description": "Operaci\u00f3n diaria de visitas y visitantes en su sucursal."
+    },
+    {
+      "code": "USER",
+      "name": "Usuario",
+      "description": "Consulta b\u00e1sica de visitas y visitantes en su sucursal."
+    },
+    {
+      "code": "SECURITY",
+      "name": "Seguridad",
+      "description": "Control de entrada y consulta de visitantes en su sucursal."
+    },
+    {
+      "code": "SUPERVISOR",
+      "name": "Supervisor",
+      "description": "Supervisi\u00f3n operativa de visitas, visitantes y reportes de su sucursal."
+    },
+    {
+      "code": "AUDITOR",
+      "name": "Auditor",
+      "description": "Consulta de reportes de su sucursal y del registro de auditor\u00eda institucional."
+    }
+  ],
+  "permissions": [
+    {
+      "code": "VIEW_VISITS",
+      "name": "Ver visitas",
+      "resource": "visits",
+      "action": "view",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "CREATE_VISIT",
+      "name": "Crear visitas",
+      "resource": "visits",
+      "action": "create",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "UPDATE_VISIT",
+      "name": "Actualizar visitas",
+      "resource": "visits",
+      "action": "update",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "DELETE_VISIT",
+      "name": "Eliminar visitas",
+      "resource": "visits",
+      "action": "delete",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "VIEW_VISITORS",
+      "name": "Ver visitantes",
+      "resource": "visitors",
+      "action": "view",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "CREATE_VISITOR",
+      "name": "Crear visitantes",
+      "resource": "visitors",
+      "action": "create",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "UPDATE_VISITOR",
+      "name": "Actualizar visitantes",
+      "resource": "visitors",
+      "action": "update",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "VIEW_VISITOR_CONTACT",
+      "name": "Ver tel\u00e9fono y correo de visitantes",
+      "resource": "visitors",
+      "action": "view_contact",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "MANAGE_VISITOR_TYPES",
+      "name": "Administrar tipos de visitante",
+      "resource": "visitor_types",
+      "action": "manage",
+      "scope": "GLOBAL"
+    },
+    {
+      "code": "MANAGE_VISIT_REASONS",
+      "name": "Administrar motivos de visita",
+      "resource": "visit_reasons",
+      "action": "manage",
+      "scope": "GLOBAL"
+    },
+    {
+      "code": "MANAGE_USERS",
+      "name": "Administrar usuarios",
+      "resource": "users",
+      "action": "manage",
+      "scope": "GLOBAL"
+    },
+    {
+      "code": "ASSIGN_USER_BRANCH",
+      "name": "Asignar usuarios a sucursales",
+      "resource": "user_branch_assignments",
+      "action": "assign",
+      "scope": "GLOBAL"
+    },
+    {
+      "code": "MOVE_USER_BRANCH",
+      "name": "Trasladar usuarios entre sucursales",
+      "resource": "user_branch_assignments",
+      "action": "move",
+      "scope": "GLOBAL"
+    },
+    {
+      "code": "VIEW_REPORTS",
+      "name": "Ver reportes de sucursal",
+      "resource": "reports",
+      "action": "view",
+      "scope": "BRANCH"
+    },
+    {
+      "code": "VIEW_GLOBAL_REPORTS",
+      "name": "Ver reportes globales",
+      "resource": "reports",
+      "action": "view_global",
+      "scope": "GLOBAL"
+    },
+    {
+      "code": "VIEW_AUDIT_LOGS",
+      "name": "Ver auditor\u00eda",
+      "resource": "audit_logs",
+      "action": "view",
+      "scope": "GLOBAL"
+    },
+    {
+      "code": "MANAGE_BRANCHES",
+      "name": "Administrar sucursales",
+      "resource": "branches",
+      "action": "manage",
+      "scope": "GLOBAL"
+    },
+    {
+      "code": "VIEW_DASHBOARD",
+      "name": "Ver Dashboard de sucursal",
+      "resource": "dashboard",
+      "action": "view",
+      "scope": "BRANCH"
+    }
+  ],
+  "grants": {
+    "SUPER_ADMIN": [
+      "ASSIGN_USER_BRANCH",
+      "CREATE_VISIT",
+      "CREATE_VISITOR",
+      "DELETE_VISIT",
+      "MANAGE_BRANCHES",
+      "MANAGE_USERS",
+      "MANAGE_VISITOR_TYPES",
+      "MANAGE_VISIT_REASONS",
+      "MOVE_USER_BRANCH",
+      "UPDATE_VISIT",
+      "UPDATE_VISITOR",
+      "VIEW_AUDIT_LOGS",
+      "VIEW_DASHBOARD",
+      "VIEW_GLOBAL_REPORTS",
+      "VIEW_REPORTS",
+      "VIEW_VISITORS",
+      "VIEW_VISITOR_CONTACT",
+      "VIEW_VISITS"
+    ],
+    "ADMIN": [
+      "ASSIGN_USER_BRANCH",
+      "CREATE_VISIT",
+      "CREATE_VISITOR",
+      "DELETE_VISIT",
+      "MANAGE_BRANCHES",
+      "MANAGE_USERS",
+      "MANAGE_VISITOR_TYPES",
+      "MANAGE_VISIT_REASONS",
+      "MOVE_USER_BRANCH",
+      "UPDATE_VISIT",
+      "UPDATE_VISITOR",
+      "VIEW_AUDIT_LOGS",
+      "VIEW_DASHBOARD",
+      "VIEW_GLOBAL_REPORTS",
+      "VIEW_REPORTS",
+      "VIEW_VISITORS",
+      "VIEW_VISITOR_CONTACT",
+      "VIEW_VISITS"
+    ],
+    "RECEPTIONIST": [
+      "CREATE_VISIT",
+      "CREATE_VISITOR",
+      "UPDATE_VISITOR",
+      "VIEW_VISITORS",
+      "VIEW_VISITS"
+    ],
+    "USER": [
+      "VIEW_VISITORS",
+      "VIEW_VISITS"
+    ],
+    "SECURITY": [
+      "CREATE_VISIT",
+      "VIEW_DASHBOARD",
+      "VIEW_VISITORS",
+      "VIEW_VISITS"
+    ],
+    "SUPERVISOR": [
+      "CREATE_VISIT",
+      "CREATE_VISITOR",
+      "UPDATE_VISIT",
+      "UPDATE_VISITOR",
+      "VIEW_DASHBOARD",
+      "VIEW_REPORTS",
+      "VIEW_VISITORS",
+      "VIEW_VISITS"
+    ],
+    "AUDITOR": [
+      "VIEW_AUDIT_LOGS",
+      "VIEW_DASHBOARD",
+      "VIEW_REPORTS"
+    ]
+  }
+}

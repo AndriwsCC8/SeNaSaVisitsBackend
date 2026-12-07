@@ -12,6 +12,28 @@ public sealed class CatalogServiceTests
     private static readonly DateTime Now = new(2026, 11, 11, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public async Task RolesReturnGrantedAndUnassignedPermissionsForEachRole()
+    {
+        var catalogs = new FakeCatalogReader
+        {
+            Roles = [new Role { Id = 1, Code = "ADMIN", Name = "Administrador" }, new Role { Id = 2, Code = "USER", Name = "Usuario" }],
+            RolePermissions =
+            [
+                new(1, "VIEW_VISITS", "Ver visitas", "BRANCH", true),
+                new(1, "MANAGE_USERS", "Gestionar usuarios", "GLOBAL", false),
+                new(2, "VIEW_VISITS", "Ver visitas", "BRANCH", false)
+            ]
+        };
+        var service = CreateService(catalogs, new FakePermissions { GlobalAllowed = true }, new FakeAssignments(7));
+
+        var roles = await service.ListRolesAsync(default);
+
+        Assert.True(roles[0].Permissions[0].Granted);
+        Assert.False(roles[0].Permissions[1].Granted);
+        Assert.False(Assert.Single(roles[1].Permissions).Granted);
+    }
+
+    [Fact]
     public async Task BranchCatalogUsesOnlyCurrentBranchWhenNoGlobalPermission()
     {
         var catalogs = new FakeCatalogReader
@@ -68,6 +90,7 @@ public sealed class CatalogServiceTests
         public IReadOnlyList<VisitorType> VisitorTypes { get; init; } = [];
         public IReadOnlyList<VisitReason> VisitReasons { get; init; } = [];
         public IReadOnlyList<Role> Roles { get; init; } = [];
+        public IReadOnlyList<RolePermissionCatalogRow> RolePermissions { get; init; } = [];
         public IReadOnlyList<long>? LastBranchIds { get; private set; }
 
         public Task<IReadOnlyList<Branch>> ListBranchesAsync(long? branchId, bool includeInactive, CancellationToken cancellationToken)
@@ -79,6 +102,7 @@ public sealed class CatalogServiceTests
         public Task<IReadOnlyList<VisitorType>> ListVisitorTypesAsync(bool includeInactive, CancellationToken cancellationToken) => Task.FromResult(VisitorTypes);
         public Task<IReadOnlyList<VisitReason>> ListVisitReasonsAsync(bool includeInactive, CancellationToken cancellationToken) => Task.FromResult(VisitReasons);
         public Task<IReadOnlyList<Role>> ListRolesAsync(bool includeInactive, CancellationToken cancellationToken) => Task.FromResult(Roles);
+        public Task<IReadOnlyList<RolePermissionCatalogRow>> ListRolePermissionsAsync(CancellationToken cancellationToken) => Task.FromResult(RolePermissions);
     }
 
     private sealed class FakePermissions : IPermissionEvaluator

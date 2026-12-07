@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SeNaSaVisits.API.DTOs;
 using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Application.DTOs;
 using SeNaSaVisits.Application.Services;
@@ -33,5 +34,24 @@ public sealed class AuthController(AuthenticationService authentication) : Contr
     {
         var response = await authentication.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
         return Ok(response);
+    }
+
+    [Authorize]
+    [HttpGet("permissions/{permission_code}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<PermissionCheckResponse>> CheckPermission(
+        [FromRoute(Name = "permission_code")] string permissionCode,
+        [FromQuery(Name = "branch_id")] long? branchId,
+        [FromServices] IPermissionEvaluator permissions,
+        [FromServices] ICurrentUser currentUser,
+        CancellationToken cancellationToken)
+    {
+        var allowed = permissionCode.Length <= 80 &&
+            await permissions.HasPermissionAsync(currentUser.UserId, permissionCode, branchId, cancellationToken)
+                .ConfigureAwait(false);
+        return Ok(new PermissionCheckResponse(permissionCode, allowed));
     }
 }

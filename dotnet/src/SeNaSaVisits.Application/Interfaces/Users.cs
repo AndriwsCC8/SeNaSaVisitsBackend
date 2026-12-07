@@ -6,6 +6,9 @@ public sealed record UserSearchCriteria(string? Search, bool? IsActive, long? Br
 
 public interface IUserRepository
 {
+    /// <summary>Serializes user administration changes that affect office coverage and credential state within the current transaction.</summary>
+    Task LockAdministrationAsync(CancellationToken cancellationToken);
+
     Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken);
 
     /// <summary>Searches username/name/employee code, filters current branch assignment/active role, orders by Id ASC, and returns loaded role/assignment navigations.</summary>

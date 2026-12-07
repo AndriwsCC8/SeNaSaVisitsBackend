@@ -1,5 +1,7 @@
 # Auditoría técnica y plan de migración a .NET
 
+Auditoría histórica de la implementación anterior. Para la operación actual consulta el [README .NET](../README.md).
+
 **Proyecto:** SeNaSaVisitsBackend  
 **Alcance:** Fase 0 — inspección y planificación, sin migración de código ni de datos  
 **Fecha de auditoría:** 2026-11-05  

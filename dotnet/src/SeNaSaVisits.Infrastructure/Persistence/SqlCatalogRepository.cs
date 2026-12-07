@@ -33,6 +33,21 @@ public sealed class SqlCatalogRepository(ISqlConnectionFactory factory, ISqlTran
     public Task<IReadOnlyList<Role>> ListRolesAsync(bool includeInactive, CancellationToken cancellationToken) =>
         QueryAsync($"SELECT id,code,name,description,is_active,created_at,updated_at FROM roles{(includeInactive ? "" : " WHERE is_active = 1")} ORDER BY name,id;", [], MapRole, cancellationToken);
 
+    public Task<IReadOnlyList<RolePermissionCatalogRow>> ListRolePermissionsAsync(CancellationToken cancellationToken) =>
+        QueryAsync("""
+            SELECT r.id AS role_id,p.code,p.name,p.scope,
+                   CAST(CASE WHEN EXISTS (
+                       SELECT 1 FROM role_permissions rp
+                       WHERE rp.role_id = r.id AND rp.permission_id = p.id AND rp.is_active = 1
+                   ) THEN 1 ELSE 0 END AS bit) AS granted
+            FROM roles r CROSS JOIN permissions p
+            WHERE r.is_active = 1 AND p.is_active = 1
+            ORDER BY r.id,p.id;
+            """, [], reader => new RolePermissionCatalogRow(
+                reader.GetInt64(reader.GetOrdinal("role_id")), reader.GetString(reader.GetOrdinal("code")),
+                reader.GetString(reader.GetOrdinal("name")), reader.GetString(reader.GetOrdinal("scope")),
+                reader.GetBoolean(reader.GetOrdinal("granted"))), cancellationToken);
+
     private async Task<IReadOnlyList<T>> QueryAsync<T>(string sql, SqlParameter[] parameters, Func<SqlDataReader, T> map, CancellationToken cancellationToken) =>
         await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
         {

@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
+using SeNaSaVisits.Application.Common;
 using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Domain.Entities;
 
@@ -7,8 +8,26 @@ namespace SeNaSaVisits.Infrastructure.Persistence;
 
 public sealed class SqlUserRepository(ISqlConnectionFactory factory, ISqlTransactionAccessor accessor) : IUserRepository, IAuthenticationUserReader
 {
-    private const string UserSelect = """
-        SELECT u.id,u.username,u.email,u.first_name,u.last_name,u.employee_code,u.password_hash,
+    public Task LockAdministrationAsync(CancellationToken cancellationToken) =>
+        SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            if (transaction is null)
+                throw new InvalidOperationException("User administration requires an active transaction.");
+
+            const string sql = """
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource = N'SeNaSaVisits.UserAdministration',
+                    @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                SELECT @result;
+                """;
+            await using var command = SqlExecution.Command(connection, transaction, sql);
+            if (Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) < 0)
+                throw new ApplicationConflictException("User administration is busy. Retry the operation.");
+            return true;
+        }, cancellationToken);
+
+    private const string UserColumns = """
+        u.id,u.username,u.email,u.first_name,u.last_name,u.employee_code,u.password_hash,
                u.is_active,u.deactivated_at,u.created_at,u.updated_at,
                r.id AS role_id,r.code AS role_code,r.name AS role_name,r.description AS role_description,
                r.is_active AS role_is_active,r.created_at AS role_created_at,r.updated_at AS role_updated_at,
@@ -16,29 +35,33 @@ public sealed class SqlUserRepository(ISqlConnectionFactory factory, ISqlTransac
                a.valid_from,a.valid_until,a.assigned_by_user_id,a.reason,a.status,
                a.created_at AS assignment_created_at,a.updated_at AS assignment_updated_at,
                b.id AS branch_id,b.code AS branch_code,b.name AS branch_name,b.branch_type_id,b.is_active AS branch_is_active
-        FROM users u
+        """;
+
+    private const string UserJoins = """
         LEFT JOIN user_roles ur ON ur.user_id = u.id AND ur.is_active = 1
         LEFT JOIN roles r ON r.id = ur.role_id
         LEFT JOIN user_branch_assignments a ON a.user_id = u.id
         LEFT JOIN branches b ON b.id = a.branch_id
         """;
 
+    private const string UserSelect = "SELECT " + UserColumns + " FROM users u " + UserJoins;
+
     public async Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken)
     {
-        var rows = await QueryUsersAsync($"{UserSelect} WHERE u.id = @id;", [SqlExecution.Parameter("@id", SqlDbType.BigInt, userId)], cancellationToken).ConfigureAwait(false);
+        var rows = await QueryUsersAsync($"{UserSelect} WHERE u.id = @id AND u.deleted_at IS NULL;", [SqlExecution.Parameter("@id", SqlDbType.BigInt, userId)], cancellationToken).ConfigureAwait(false);
         return rows.SingleOrDefault();
     }
 
     public async Task<User?> GetByUsernameAsync(string username, CancellationToken cancellationToken)
     {
-        var rows = await QueryUsersAsync($"{UserSelect} WHERE u.username = @username;",
+        var rows = await QueryUsersAsync($"{UserSelect} WHERE u.username = @username AND u.deleted_at IS NULL;",
             [SqlExecution.Parameter("@username", SqlDbType.NVarChar, username, 80)], cancellationToken).ConfigureAwait(false);
         return rows.SingleOrDefault();
     }
 
     public async Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(UserSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var predicates = new List<string>();
+        var predicates = new List<string> { "u.deleted_at IS NULL" };
         var parameters = new List<SqlParameter>();
         if (criteria.IsActive is not null) { predicates.Add("u.is_active = @is_active"); parameters.Add(SqlExecution.Parameter("@is_active", SqlDbType.Bit, criteria.IsActive)); }
         if (criteria.BranchId is not null)
@@ -57,17 +80,33 @@ public sealed class SqlUserRepository(ISqlConnectionFactory factory, ISqlTransac
             parameters.Add(SqlExecution.Parameter("@search", SqlDbType.NVarChar, $"%{criteria.Search.Trim()}%", 102));
         }
         parameters.Add(SqlExecution.Parameter("@at_utc", SqlDbType.DateTime2, criteria.AtUtc));
-        var where = predicates.Count == 0 ? "" : " WHERE " + string.Join(" AND ", predicates);
+        var where = " WHERE " + string.Join(" AND ", predicates);
         return await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
         {
             await using var count = SqlExecution.Command(connection, transaction, $"SELECT COUNT_BIG(1) FROM users u{where};", SqlExecution.CloneParameters(parameters));
             var total = Convert.ToInt32(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
             var listParameters = SqlExecution.CloneParameters(parameters)
-                .Concat([SqlExecution.Parameter("@offset", SqlDbType.Int, Math.Max(0, page - 1) * pageSize), SqlExecution.Parameter("@page_size", SqlDbType.Int, pageSize)])
+                .Append(SqlExecution.Parameter("@offset", SqlDbType.BigInt, Math.Max(0L, (long)page - 1) * pageSize))
+                .Append(SqlExecution.Parameter("@page_size", SqlDbType.Int, pageSize))
                 .ToArray();
-            await using var command = SqlExecution.Command(connection, transaction, $"{UserSelect}{where} ORDER BY u.id ASC OFFSET @offset ROWS FETCH NEXT @page_size ROWS ONLY;", listParameters);
+            // Page by user ID before joining history and roles, which can produce multiple rows per user.
+            var pageSql = $"SELECT u.id FROM users u{where} ORDER BY u.id ASC OFFSET @offset ROWS FETCH NEXT @page_size ROWS ONLY";
+            var listSql = $"""
+                SELECT {UserColumns},last_login.created_at AS last_access_at
+                FROM ({pageSql}) page
+                INNER JOIN users u ON u.id = page.id
+                OUTER APPLY (
+                    SELECT TOP (1) a.created_at
+                    FROM dbo.audit_logs a
+                    WHERE a.actor_user_id = u.id AND a.action = N'LOGIN'
+                    ORDER BY a.created_at DESC
+                ) last_login
+                {UserJoins}
+                ORDER BY u.id ASC;
+                """;
+            await using var command = SqlExecution.Command(connection, transaction, listSql, listParameters);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var users = ReadUsers(reader);
+            var users = ReadUsers(reader, includeLastAccess: true);
             return ((IReadOnlyList<User>)users, total);
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -82,8 +121,13 @@ public sealed class SqlUserRepository(ISqlConnectionFactory factory, ISqlTransac
         user.Id = await ExecuteScalarIdAsync(sql, Parameters(user), cancellationToken).ConfigureAwait(false);
     }
 
-    public Task SaveChangesAsync(User user, CancellationToken cancellationToken) =>
-        ExecuteAsync("UPDATE users SET email=@email,first_name=@first_name,last_name=@last_name,employee_code=@employee_code,password_hash=@password_hash,is_active=@is_active,deactivated_at=@deactivated_at,updated_at=@updated_at WHERE id=@id;", Parameters(user, true), cancellationToken);
+    public async Task SaveChangesAsync(User user, CancellationToken cancellationToken)
+    {
+        const string sql = "UPDATE users SET email=@email,first_name=@first_name,last_name=@last_name,employee_code=@employee_code,password_hash=@password_hash,is_active=@is_active,deactivated_at=@deactivated_at,updated_at=@updated_at,deleted_at=@deleted_at WHERE id=@id AND deleted_at IS NULL;";
+        var parameters = Parameters(user, true).Append(SqlExecution.Parameter("@deleted_at", SqlDbType.DateTime2, user.DeletedAt)).ToArray();
+        if (await ExecuteAsync(sql, parameters, cancellationToken).ConfigureAwait(false) == 0)
+            throw new ApplicationNotFoundException("The requested user does not exist.");
+    }
 
     private async Task<bool> ExistsAsync(string column, string value, long? excludingUserId, CancellationToken cancellationToken)
     {
@@ -118,7 +162,7 @@ public sealed class SqlUserRepository(ISqlConnectionFactory factory, ISqlTransac
             return (IReadOnlyList<User>)ReadUsers(reader);
         }, cancellationToken).ConfigureAwait(false);
 
-    private static List<User> ReadUsers(SqlDataReader reader)
+    private static List<User> ReadUsers(SqlDataReader reader, bool includeLastAccess = false)
     {
         var users = new Dictionary<long, User>();
         while (reader.Read())
@@ -132,7 +176,8 @@ public sealed class SqlUserRepository(ISqlConnectionFactory factory, ISqlTransac
                     FirstName = reader.GetString(reader.GetOrdinal("first_name")), LastName = reader.GetString(reader.GetOrdinal("last_name")),
                     EmployeeCode = SqlExecution.NullableString(reader, "employee_code"), PasswordHash = reader.GetString(reader.GetOrdinal("password_hash")),
                     IsActive = reader.GetBoolean(reader.GetOrdinal("is_active")), DeactivatedAt = SqlExecution.NullableUtcDateTime(reader, "deactivated_at"),
-                    CreatedAt = SqlExecution.UtcDateTime(reader, "created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "updated_at")
+                    CreatedAt = SqlExecution.UtcDateTime(reader, "created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "updated_at"),
+                    LastAccessAt = includeLastAccess ? SqlExecution.NullableUtcDateTime(reader, "last_access_at") : null
                 };
                 users.Add(userId, user);
             }

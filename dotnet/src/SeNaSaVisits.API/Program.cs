@@ -6,10 +6,14 @@ using Microsoft.IdentityModel.Tokens;
 using SeNaSaVisits.API.Middleware;
 using SeNaSaVisits.API.Security;
 using SeNaSaVisits.API.DTOs;
+using SeNaSaVisits.API.Health;
+using SeNaSaVisits.API.OpenApi;
+using Microsoft.OpenApi;
 using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Application.Services;
 using SeNaSaVisits.Infrastructure.Configuration;
 using SeNaSaVisits.Infrastructure.Extensions;
+using SeNaSaVisits.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +23,8 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 ValidateCorsOrigins(allowedOrigins);
 
 builder.Services.AddSeNaSaInfrastructure(builder.Configuration);
+builder.Services.AddHealthChecks()
+    .AddCheck<SqlDatabaseHealthCheck>(DatabaseHealthEndpoint.CheckName, timeout: TimeSpan.FromSeconds(5));
 builder.Services.AddCors(options => options.AddPolicy("FrontendOrigins", policy =>
 {
     if (allowedOrigins.Length == 0) return;
@@ -30,6 +36,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddScoped<AuditService>();
+builder.Services.AddScoped<AuditQueryService>();
 builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<BranchAccessService>();
 builder.Services.AddScoped<PermissionService>();
@@ -39,6 +46,8 @@ builder.Services.AddScoped<UserManagementService>();
 builder.Services.AddScoped<VisitorManagementService>();
 builder.Services.AddScoped<VisitorManagementService>();
 builder.Services.AddScoped<VisitManagementService>();
+builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<VisitReportService>();
 builder.Services.AddControllers()
     .ConfigureApiBehaviorOptions(options =>
         options.InvalidModelStateResponseFactory = context =>
@@ -46,7 +55,17 @@ builder.Services.AddControllers()
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(options => options.SchemaFilter<VisitRequestSchemaFilter>());
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SchemaFilter<VisitRequestSchemaFilter>();
+    options.AddSecurityDefinition(BearerSecurityDocumentFilter.SchemeId, new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
+    });
+    options.DocumentFilter<BearerSecurityDocumentFilter>();
+});
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -93,6 +112,12 @@ app.UseAuthentication();
 app.UseMiddleware<ActiveUserMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
+// The public probe must report its own status even if a bearer token is sent while SQL is down.
+app.MapGet("/api/health/db", DatabaseHealthEndpoint.GetAsync)
+    .AllowAnonymous()
+    .Produces<DatabaseHealthResponse>(StatusCodes.Status200OK)
+    .Produces<DatabaseHealthResponse>(StatusCodes.Status503ServiceUnavailable)
+    .ShortCircuit();
 
 app.Run();
 

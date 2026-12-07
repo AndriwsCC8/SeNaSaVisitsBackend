@@ -16,7 +16,9 @@ public sealed class SqlVisitReportRepository(ISqlConnectionFactory factory, ISql
         {
             await using var count = SqlExecution.Command(connection, transaction, $"SELECT COUNT_BIG(1) {From}{built.Where};", SqlExecution.CloneParameters(built.Parameters));
             var total = Convert.ToInt32(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
-            var queryParameters = SqlExecution.CloneParameters(built.Parameters).Concat([SqlExecution.Parameter("@offset", SqlDbType.Int, Math.Max(0, page - 1) * pageSize)]).Append(SqlExecution.Parameter("@page_size", SqlDbType.Int, pageSize)).ToArray();
+            var queryParameters = SqlExecution.CloneParameters(built.Parameters)
+                .Append(SqlExecution.Parameter("@offset", SqlDbType.BigInt, Math.Max(0L, (long)page - 1) * pageSize))
+                .Append(SqlExecution.Parameter("@page_size", SqlDbType.Int, pageSize)).ToArray();
             await using var command = SqlExecution.Command(connection, transaction, $"{projection} {From}{built.Where} ORDER BY v.entry_at DESC,v.id DESC OFFSET @offset ROWS FETCH NEXT @page_size ROWS ONLY;", queryParameters);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             var items = new List<VisitReportRow>();

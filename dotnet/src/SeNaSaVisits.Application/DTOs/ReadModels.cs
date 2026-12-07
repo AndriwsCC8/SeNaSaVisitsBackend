@@ -2,7 +2,10 @@ using SeNaSaVisits.Application.Common;
 
 namespace SeNaSaVisits.Application.DTOs;
 
-public sealed record CatalogItemDto(long Id, string Code, string Name, long? BranchTypeId = null, bool? IsActive = null);
+public sealed record CatalogItemDto(long Id, string Code, string Name, long? BranchTypeId = null, bool? IsActive = null,
+    string? Region = null, string? Address = null, string? Phone = null);
+public sealed record RoleCatalogDto(long Id, string Code, string Name, IReadOnlyList<RoleCatalogPermissionDto> Permissions);
+public sealed record RoleCatalogPermissionDto(string Code, string Name, string Scope, bool Granted);
 public sealed record DashboardScopeDto(long? BranchId, bool IsGlobal)
 {
     public string Scope => IsGlobal ? "global" : "branch";

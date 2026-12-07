@@ -18,11 +18,11 @@ public sealed class VisitorManagementService(
     ITransactionRunner transactions,
     AuditService audit)
 {
-    public async Task<PageResult<VisitorDto>> SearchAsync(VisitorSearchRequest request, CancellationToken cancellationToken)
+    public async Task<PageResult<VisitorDto>> SearchAsync(VisitorSearchRequest request, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
         request.Page.Validate();
         InputValidators.MaxLength(request.Search, 100, "search");
-        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_VISITORS", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var includeContact = await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_VISITOR_CONTACT", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var result = await visitors.SearchAsync(new VisitorSearchCriteria(request.Search, request.IsActive,
@@ -31,18 +31,18 @@ public sealed class VisitorManagementService(
             result.Total, request.Page.Page, request.Page.PageSize);
     }
 
-    public async Task<VisitorDto> GetAsync(long visitorId, CancellationToken cancellationToken)
+    public async Task<VisitorDto> GetAsync(long visitorId, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_VISITORS", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var canViewContact = await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_VISITOR_CONTACT", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var visitor = await GetVisitor(visitorId, cancellationToken).ConfigureAwait(false);
         return VisitorDtoMapper.ToDto(visitor, canViewContact);
     }
 
-    public async Task<VisitorDto> CreateAsync(VisitorCreateRequest request, AuditContext? auditContext, CancellationToken cancellationToken)
+    public async Task<VisitorDto> CreateAsync(VisitorCreateRequest request, AuditContext? auditContext, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "CREATE_VISITOR", branch.BranchId, cancellationToken).ConfigureAwait(false);
         ValidateCreate(request);
         var identification = FromPythonInput(request.Identification);
@@ -80,9 +80,9 @@ public sealed class VisitorManagementService(
     }
 
     public async Task<VisitorDto> UpdateAsync(long visitorId, VisitorUpdateRequest request,
-        AuditContext? auditContext, CancellationToken cancellationToken)
+        AuditContext? auditContext, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISITOR", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var visitor = await GetVisitor(visitorId, cancellationToken).ConfigureAwait(false);
         var oldValues = new Dictionary<string, object?>();
@@ -151,9 +151,9 @@ public sealed class VisitorManagementService(
         return VisitorDtoMapper.ToDto(await GetVisitor(visitorId, cancellationToken).ConfigureAwait(false), canViewContact);
     }
 
-    public async Task<VisitorDto> SetActiveAsync(long visitorId, bool active, AuditContext? auditContext, CancellationToken cancellationToken)
+    public async Task<VisitorDto> SetActiveAsync(long visitorId, bool active, AuditContext? auditContext, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
-        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISITOR", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var visitor = await GetVisitor(visitorId, cancellationToken).ConfigureAwait(false);
         visitor.IsActive = active;

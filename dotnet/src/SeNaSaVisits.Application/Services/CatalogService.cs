@@ -34,7 +34,8 @@ public sealed class CatalogService(
         }
         if (includeInactive) await permissions.RequirePermissionAsync(currentUser.UserId, "MANAGE_BRANCHES", null, cancellationToken).ConfigureAwait(false);
         var items = await catalogs.ListBranchesAsync(branchId, includeInactive, cancellationToken).ConfigureAwait(false);
-        return items.Select(branch => new CatalogItemDto(branch.Id, branch.Code, branch.Name, branch.BranchTypeId, branch.IsActive)).ToArray();
+        return items.Select(branch => new CatalogItemDto(branch.Id, branch.Code, branch.Name, branch.BranchTypeId, branch.IsActive,
+            branch.Region, branch.Address, branch.Phone)).ToArray();
     }
 
     public async Task<IReadOnlyList<CatalogItemDto>> ListBranchTypesAsync(bool includeInactive, CancellationToken cancellationToken)
@@ -72,11 +73,15 @@ public sealed class CatalogService(
         return items.Select(item => new CatalogItemDto(item.Id, item.Code, item.Name, IsActive: item.IsActive)).ToArray();
     }
 
-    public async Task<IReadOnlyList<RoleDto>> ListRolesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RoleCatalogDto>> ListRolesAsync(CancellationToken cancellationToken)
     {
         await permissions.RequirePermissionAsync(currentUser.UserId, "MANAGE_USERS", null, cancellationToken).ConfigureAwait(false);
         var items = await catalogs.ListRolesAsync(false, cancellationToken).ConfigureAwait(false);
-        return items.Select(item => new RoleDto(item.Id, item.Code, item.Name)).ToArray();
+        var grants = (await catalogs.ListRolePermissionsAsync(cancellationToken).ConfigureAwait(false))
+            .ToLookup(permission => permission.RoleId);
+        return items.Select(item => new RoleCatalogDto(item.Id, item.Code, item.Name, grants[item.Id]
+            .Select(permission => new RoleCatalogPermissionDto(permission.Code, permission.Name, permission.Scope, permission.Granted))
+            .ToArray())).ToArray();
     }
 
     private async Task<bool> HasAny(IReadOnlyList<string> codes, long? branchId, CancellationToken cancellationToken)

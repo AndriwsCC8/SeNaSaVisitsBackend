@@ -1,4 +1,4 @@
-# Entorno virtual
+# Artefactos locales de la versión anterior
 .venv/
 venv/
 env/
@@ -6,6 +6,10 @@ env/
 # Variables de entorno reales (nunca subir credenciales)
 .env
 .env.local
+
+# Compilación del proyecto de arranque local
+/bin/
+/obj/
 
 # Bytecode / cache de Python
 __pycache__/
@@ -31,5 +35,3 @@ htmlcov/
 # Sistema operativo
 .DS_Store
 Thumbs.db
-
-# Alembic (mantener migraciones, ignorar solo archivos temporales si aplica)

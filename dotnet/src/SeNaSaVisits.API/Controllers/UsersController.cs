@@ -26,46 +26,56 @@ public sealed class UsersController(UserManagementService users) : ControllerBas
         return Ok(await users.SearchAsync(new UserSearchRequest(new PageRequest(page, pageSize), search, isActive, branchId, roleCode), cancellationToken).ConfigureAwait(false));
     }
 
-    [HttpGet("{userId:long}")]
-    public async Task<ActionResult<UserDto>> Get(long userId, CancellationToken cancellationToken) =>
+    [HttpGet("{user_id}")]
+    public async Task<ActionResult<UserDto>> Get([FromRoute(Name = "user_id")] long userId, CancellationToken cancellationToken) =>
         Ok(await users.GetAsync(userId, cancellationToken).ConfigureAwait(false));
 
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status201Created)]
     public async Task<ActionResult<UserDto>> Create(UserCreateRequest request, CancellationToken cancellationToken)
     {
         var result = await users.CreateAsync(request, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false);
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
-    [HttpPatch("{userId:long}")]
-    public async Task<ActionResult<UserDto>> Update(long userId, UserUpdateHttpRequest request, CancellationToken cancellationToken) =>
+    [HttpPatch("{user_id}")]
+    public async Task<ActionResult<UserDto>> Update([FromRoute(Name = "user_id")] long userId, UserUpdateHttpRequest request, CancellationToken cancellationToken) =>
         Ok(await users.UpdateAsync(userId, request.ToApplicationRequest(), AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
 
-    [HttpPost("{userId:long}/activate")]
-    public async Task<ActionResult<UserDto>> Activate(long userId, CancellationToken cancellationToken) =>
+    [HttpPost("{user_id}/activate")]
+    public async Task<ActionResult<UserDto>> Activate([FromRoute(Name = "user_id")] long userId, CancellationToken cancellationToken) =>
         Ok(await users.SetActiveAsync(userId, true, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
 
-    [HttpPost("{userId:long}/deactivate")]
-    public async Task<ActionResult<UserDto>> Deactivate(long userId, CancellationToken cancellationToken) =>
+    [HttpPost("{user_id}/deactivate")]
+    public async Task<ActionResult<UserDto>> Deactivate([FromRoute(Name = "user_id")] long userId, CancellationToken cancellationToken) =>
         Ok(await users.SetActiveAsync(userId, false, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
 
-    [HttpGet("{userId:long}/assignments")]
-    public async Task<ActionResult<IReadOnlyList<AssignmentDto>>> Assignments(long userId, CancellationToken cancellationToken) =>
+    [HttpDelete("{user_id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Delete([FromRoute(Name = "user_id")] long userId, CancellationToken cancellationToken)
+    {
+        await users.DeleteAsync(userId, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false);
+        return NoContent();
+    }
+
+    [HttpGet("{user_id}/assignments")]
+    public async Task<ActionResult<IReadOnlyList<AssignmentDto>>> Assignments([FromRoute(Name = "user_id")] long userId, CancellationToken cancellationToken) =>
         Ok(await users.ListAssignmentsAsync(userId, cancellationToken).ConfigureAwait(false));
 
-    [HttpPost("{userId:long}/assignments")]
-    public async Task<ActionResult<AssignmentDto>> Assign(long userId, UserAssignmentRequest request, CancellationToken cancellationToken)
+    [HttpPost("{user_id}/assignments")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    public async Task<ActionResult<AssignmentDto>> Assign([FromRoute(Name = "user_id")] long userId, UserAssignmentRequest request, CancellationToken cancellationToken)
     {
         var result = await users.AssignBranchAsync(userId, request, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false);
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
-    [HttpPost("{userId:long}/transfer")]
-    public async Task<ActionResult<AssignmentDto>> Transfer(long userId, UserTransferRequest request, CancellationToken cancellationToken) =>
+    [HttpPost("{user_id}/transfer")]
+    public async Task<ActionResult<AssignmentDto>> Transfer([FromRoute(Name = "user_id")] long userId, UserTransferRequest request, CancellationToken cancellationToken) =>
         Ok(await users.TransferAsync(userId, request, AuditContextFromRequest(), cancellationToken).ConfigureAwait(false));
 
-    [HttpGet("{userId:long}/roles")]
-    public async Task<ActionResult<IReadOnlyList<RoleDto>>> Roles(long userId, CancellationToken cancellationToken) =>
+    [HttpGet("{user_id}/roles")]
+    public async Task<ActionResult<IReadOnlyList<RoleDto>>> Roles([FromRoute(Name = "user_id")] long userId, CancellationToken cancellationToken) =>
         Ok(await users.ListRolesAsync(userId, cancellationToken).ConfigureAwait(false));
 
     private AuditContext AuditContextFromRequest() => new(

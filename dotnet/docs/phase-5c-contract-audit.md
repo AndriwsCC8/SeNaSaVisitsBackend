@@ -281,3 +281,25 @@ Este apartado actualiza la fotografía histórica de §9 sin eliminarla. La rean
 Conteo comprobado contra `EndpointDataSource`, no inferido únicamente de archivos: Python **40**; .NET **31**; pendientes **9**: diagnóstico auth permissions (1), health DB (1), auditoría de consulta (1), dashboard (4), reportes (2). Los paths `visit_id` siguen el contrato Python; filtros de lista no aceptan branch como forma de ampliar el scope.
 
 La superficie incluye JWT/ActiveUser existente, DTO HTTP estricto snake_case, PATCH con presencia diferenciada, Swagger, aislamiento de branch y pruebas reales de pipeline con `WebApplicationFactory`; el informe completo está en `phase-5c4-visits.md`. Se ejecutaron 171 pruebas finales (171 aprobadas, 0 fallidas, 0 omitidas), build correcto y auditoría NuGet sin vulnerabilidades reportadas. No se conectó SQL Server ni se ejecutaron scripts/migraciones; la concurrencia SQL Server sigue sin certificación. Fase 5C.5 no iniciada.
+
+## 11. Cobertura posterior a Fase 5C.5
+
+La API .NET añade `GET /api/audit-logs` con `VIEW_AUDIT_LOGS` GLOBAL. El contrato, la redacción del historial y los límites de la validación offline se detallan en [Consulta de auditoría](phase-5c5-audit-logs.md).
+
+Cobertura HTTP de paridad: **32 de 40 rutas**. Quedan cuatro rutas de dashboard, dos de reportes, una de health DB y una de diagnóstico de permisos.
+
+## 12. Cobertura posterior a Fase 5C.6
+
+La API .NET añade cuatro rutas de dashboard y dos de reportes. Los contratos y la validación offline se documentan en [Dashboard y reportes](phase-5c6-dashboard-reports.md).
+
+Cobertura HTTP de paridad: **38 de 40 rutas**. Quedan health DB y diagnóstico de permisos para la fase 5C.7.
+
+## 13. Cobertura posterior a Fase 5C.7
+
+La API .NET añade `GET /api/health/db` y `GET /api/auth/permissions/{permission_code}`. El contrato y sus pruebas se detallan en [Salud de base de datos y consulta de permisos](phase-5c7-health-permissions.md).
+
+Cobertura de rutas: **40 de 40**. La revisión integral de paridad de contratos corresponde a 5C.8 y la validación contra SQL Server real a 4C.
+
+## 14. Auditoría posterior a Fase 5C.8
+
+Coinciden las **40 operaciones** por método, ruta y nombres de parámetros. Se corrigieron la comprobación del `branch_id` en visitas y visitantes y diferencias de OpenAPI. El [informe de paridad HTTP](phase-5c8-http-parity.md) recoge la revisión por módulo y los puntos pendientes para la certificación en 4C.

@@ -1,0 +1,153 @@
+{
+    "is_example":  true,
+    "branch_types":  [
+                         {
+                             "code":  "SEDE_CENTRAL",
+                             "name":  "Sede Central"
+                         },
+                         {
+                             "code":  "SEDE_ADMINISTRATIVA",
+                             "name":  "Sede administrativa"
+                         },
+                         {
+                             "code":  "OFICINA_REGIONAL",
+                             "name":  "Oficina regional"
+                         }
+                     ],
+    "branches":  [
+                     {
+                         "code":  "SEDE_CENTRAL",
+                         "name":  "Sede Central",
+                         "branch_type_code":  "SEDE_CENTRAL",
+                         "region":  "Distrito Nacional",
+                         "address":  "Av. 27 de Febrero 232, casi esq. Tiradentes, La Esperilla, Distrito Nacional"
+                     },
+                     {
+                         "code":  "SEDE_ADMINISTRATIVA",
+                         "name":  "Edificio Administrativo",
+                         "branch_type_code":  "SEDE_ADMINISTRATIVA",
+                         "region":  "Distrito Nacional",
+                         "address":  "Calle Presidente González 19, casi esq. Tiradentes, Naco, Distrito Nacional"
+                     },
+                     {
+                         "code":  "LA_VEGA_OFICINA_REGIONAL_VIII",
+                         "name":  "La Vega (Oficina Regional VIII)",
+                         "branch_type_code":  "OFICINA_REGIONAL",
+                         "region":  "Cibao"
+                     },
+                     {
+                         "code":  "SAN_FRANCISCO_OF_REGIONAL_III",
+                         "name":  "San Francisco (Of. Regional III)",
+                         "branch_type_code":  "OFICINA_REGIONAL",
+                         "region":  "Cibao"
+                     },
+                     {
+                         "code":  "SANTIAGO_OFICINA_REGIONAL_II",
+                         "name":  "Santiago (Oficina Regional II)",
+                         "branch_type_code":  "OFICINA_REGIONAL",
+                         "region":  "Cibao"
+                     },
+                     {
+                         "code":  "VALVERDE_OFICINA_REGIONAL_VII",
+                         "name":  "Valverde (Oficina Regional VII)",
+                         "branch_type_code":  "OFICINA_REGIONAL",
+                         "region":  "Cibao"
+                     },
+                     {
+                         "code":  "SAN_PEDRO_OFICINA_REGIONAL_V",
+                         "name":  "San Pedro (Oficina Regional V)",
+                         "branch_type_code":  "OFICINA_REGIONAL",
+                         "region":  "Este"
+                     },
+                     {
+                         "code":  "BARAHONA_OFICINA_REGIONAL_IV",
+                         "name":  "Barahona (Oficina Regional IV)",
+                         "branch_type_code":  "OFICINA_REGIONAL",
+                         "region":  "Sur"
+                     },
+                     {
+                         "code":  "SAN_CRISTOBAL_OFICINA_REGIONAL",
+                         "name":  "San Cristobal (Oficina Regional I)",
+                         "branch_type_code":  "OFICINA_REGIONAL",
+                         "region":  "Sur"
+                     },
+                     {
+                         "code":  "SAN_JUAN_OFICINA_REGIONAL_VI",
+                         "name":  "San Juan (Oficina Regional VI)",
+                         "branch_type_code":  "OFICINA_REGIONAL",
+                         "region":  "Sur"
+                     }
+                 ],
+    "visitor_types":  [
+                          {
+                              "code":  "CIUDADANO",
+                              "name":  "Ciudadano"
+                          },
+                          {
+                              "code":  "INVITADO",
+                              "name":  "Invitado"
+                          },
+                          {
+                              "code":  "REUNION_INSTITUCIONAL",
+                              "name":  "Reunión institucional"
+                          },
+                          {
+                              "code":  "PROVEEDOR",
+                              "name":  "Proveedor"
+                          },
+                          {
+                              "code":  "CONSULTOR",
+                              "name":  "Consultor"
+                          },
+                          {
+                              "code":  "CONTRATISTA",
+                              "name":  "Contratista"
+                          },
+                          {
+                              "code":  "CONTRATISTA_PERMANENTE",
+                              "name":  "Contratista permanente"
+                          },
+                          {
+                              "code":  "AUTORIDAD",
+                              "name":  "Autoridad"
+                          },
+                          {
+                              "code":  "TECNICO",
+                              "name":  "Técnico"
+                          }
+                      ],
+    "visit_reasons":  [
+                          {
+                              "code":  "CONSULTA_MEDICA",
+                              "name":  "Consulta médica"
+                          },
+                          {
+                              "code":  "ADMINISTRATIVO",
+                              "name":  "Administrativo"
+                          },
+                          {
+                              "code":  "ENTREGA_DE_DOCUMENTOS",
+                              "name":  "Entrega de documentos"
+                          },
+                          {
+                              "code":  "REUNION",
+                              "name":  "Reunión"
+                          },
+                          {
+                              "code":  "SOPORTE_TECNICO",
+                              "name":  "Soporte técnico"
+                          },
+                          {
+                              "code":  "VISITA_PERSONAL",
+                              "name":  "Visita personal"
+                          },
+                          {
+                              "code":  "AUDITORIA",
+                              "name":  "Auditoría"
+                          },
+                          {
+                              "code":  "OTRO",
+                              "name":  "Otro"
+                          }
+                      ]
+}

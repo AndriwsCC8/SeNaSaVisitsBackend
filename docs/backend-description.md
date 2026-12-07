@@ -1,23 +1,22 @@
 # Contrato y estado actual del backend SeNaSa Visits
 
-**Actualizado:** 2026-10-09. Este documento describe el backend presente en el workspace; no presupone que el frontend React/Vite esté incluido aquí.
+Este documento describe el backend .NET. El frontend React/Vite está en un repositorio separado.
 
 ## Estado verificado
 
-- API FastAPI con autenticación JWT, permisos, aislamiento por sucursal, administración de usuarios, visitantes, visitas, auditoría, dashboard y reportes.
-- Persistencia SQL Server vía SQLAlchemy; Alembic está en `276b94986df8` y `alembic check` no detectó cambios pendientes durante la auditoría. No se requiere modificar el esquema para la integración descrita.
+- API ASP.NET Core con autenticación JWT, permisos, aislamiento por sucursal, administración de usuarios, visitantes, visitas, auditoría, dashboard y reportes.
+- Persistencia SQL Server mediante ADO.NET. El migrador .NET verifica el esquema y adopta bases con el historial retirado.
 - Los catálogos de sucursales, tipos de sucursal, tipos de visitante, motivos y roles tienen endpoints de solo lectura (ver "API de catálogos"); se inicializan con los comandos manuales descritos abajo.
 - La base revisada no tenía usuarios, asignaciones de rol, sucursales ni catálogos operativos. Sin una inicialización aprobada no es posible completar login o flujos de negocio con datos reales.
-- Las fuentes del frontend no están en este workspace; la compatibilidad de componentes y mocks debe confirmarse en el repositorio React/Vite.
+- Los flujos principales de React se verificaron con una instancia SQL Server aislada.
 
 ## Organización del código
 
-- `app/api/routes`: rutas HTTP y serialización de respuestas.
-- `app/api/dependencies`: autenticación, permisos y resolución del contexto de sucursal.
-- `app/application/dto` y `app/application/services`: contratos y reglas de aplicación.
-- `app/infrastructure/persistence/models`: modelos SQLAlchemy.
-- `app/core`: configuración, errores y primitivas de seguridad.
-- `migrations`: revisiones Alembic; `tests`: pruebas automatizadas.
+- `dotnet/src/SeNaSaVisits.API`: rutas HTTP, autenticación, middleware y serialización.
+- `dotnet/src/SeNaSaVisits.Domain` y `SeNaSaVisits.Application`: entidades, contratos y casos de uso.
+- `dotnet/src/SeNaSaVisits.Infrastructure`: persistencia SQL Server, JWT y Argon2.
+- `dotnet/src/SeNaSaVisits.Migrations`: migraciones y aprovisionamiento inicial.
+- `dotnet/tests`: pruebas .NET.
 
 ## Contrato de autenticación
 
@@ -39,7 +38,7 @@ Las demás rutas protegidas usan `Authorization: Bearer <access_token>`. OpenAPI
 
 ## Contrato de autorización y sucursal
 
-- `require_permission(...)` evalúa permisos globales sin interpretar los filtros de consulta como contexto de autorización.
+- El evaluador de permisos globales usa la identidad autenticada. Los filtros de consulta se aplican después de autorizar.
 - Las operaciones con permiso `BRANCH` resuelven la única asignación vigente en el servidor y comprueban el permiso para esa sucursal. Un `branch_id` opcional en estas dependencias solo verifica que coincida con la sucursal autorizada: nunca otorga acceso.
 - Si falta una asignación vigente, la sucursal está inactiva, hay asignaciones actuales ambiguas o no existe permiso efectivo, se deniega la operación.
 - Precedencia de reglas: `DENY` explícito > `ALLOW` explícito > permiso de rol (`RolePermission`) > denegar.
@@ -60,7 +59,7 @@ Las demás rutas protegidas usan `Authorization: Bearer <access_token>`. OpenAPI
 | Reportes | `GET /api/reports/visits`, `GET /api/reports/visits/summary` |
 | Auditoría | `GET /api/audit-logs` |
 
-Los esquemas completos de parámetros, request y response están publicados en `/docs` y `/openapi.json`.
+Swagger UI y el JSON de OpenAPI se publican en desarrollo en `/swagger` y `/swagger/v1/swagger.json`.
 
 Reglas relevantes:
 
@@ -68,22 +67,22 @@ Reglas relevantes:
 - Las respuestas de visitantes y visitas enmascaran la identificación. `IdentificationNormalized` nunca se expone. Ver "Privacidad de visitantes" abajo para teléfono y correo.
 - Filtros de intervalo en visitas, dashboard, reportes y auditoría: `date_from` inclusivo y `date_to` exclusivo; un rango vacío o invertido (`date_to <= date_from`) responde `422`. Ver "Fechas y timestamps".
 - No hay endpoints de escritura de catálogos ni `GET /api/permissions`; los catálogos se leen en `/api/branches`, `/api/branch-types`, `/api/visitor-types`, `/api/visit-reasons` y `/api/roles`.
-- Errores: cada operación declara en OpenAPI los códigos aplicables (`401`, `403`, `404`, `409`, `422`). El cuerpo funcional es `{"detail": "mensaje"}`; los `422` de validación de FastAPI usan `detail` como lista de errores por campo.
+- Los errores funcionales y el `422` del binding usan un texto en `detail`. Consulta el [contrato HTTP](api-contract.md) para los códigos aplicables.
 
 ## CORS
 
-`CORS_ORIGINS` es una lista separada por comas, con coincidencia exacta de origen. Los orígenes locales incluidos por defecto son `http://localhost:5173`, `http://localhost:8443`, `https://localhost:8443`, `http://127.0.0.1:8443` y `https://127.0.0.1:8443`. Para otro puerto, hostname, IP de red local o dominio, agregar explícitamente ese origen en la variable de entorno (ej. `CORS_ORIGINS=http://localhost:5173,http://192.168.1.50:8443`) y reiniciar. `*` se rechaza al iniciar. `CORS_ALLOW_CREDENTIALS` es `false` por defecto: la API usa `Authorization: Bearer`, no cookies. La compatibilidad HTTPS solo está probada a nivel de cabeceras CORS; no se ha probado un servidor TLS.
+`Cors:AllowedOrigins` es una lista con coincidencia exacta de origen. Desarrollo incluye el frontend en `http://localhost:8443`. En otro ambiente configura los orígenes explícitamente, por ejemplo con `Cors__AllowedOrigins__0`. La API usa Bearer en la cabecera de autorización.
 
 Métodos admitidos: GET, POST, PUT, PATCH, DELETE y OPTIONS. Headers admitidos: Authorization y Content-Type.
 
 ## Tokens, 401 y 403
 
-- El access token dura `ACCESS_TOKEN_EXPIRE_MINUTES` (30 por defecto); no hay refresh ni logout, por lo que al expirar el cliente debe repetir el login.
+- El token de acceso dura `Jwt:AccessTokenExpireMinutes` (30 por defecto). Al expirar, el cliente debe repetir el login.
 - `401` (con `WWW-Authenticate: Bearer`): token ausente, malformado, expirado, de usuario inexistente o inactivo.
 - `403`: identidad válida sin permiso efectivo, sin sucursal vigente, o con `branch_id` distinto a su sucursal autorizada.
 - `409`: conflicto de estado (duplicados, transiciones de visita no permitidas, solapamiento de asignaciones).
-- Un fallo interno o de base de datos al validar el token produce `500` genérico (`Ha ocurrido un error interno...`), nunca `401`, y no expone SQL ni trazas. El login responde `503` si la base no está disponible.
-- En Swagger (`/docs`): ejecutar `POST /api/auth/login` con el JSON, copiar `access_token`, pulsar **Authorize** e ingresar solo el token (Swagger añade `Bearer`).
+- La indisponibilidad de persistencia reconocida devuelve `503`. Otros fallos internos devuelven `500` con un mensaje genérico.
+- En Swagger (`/swagger`), ejecutar `POST /api/auth/login`, copiar `access_token` y pegar el token en **Authorize**.
 
 ## Fechas y timestamps
 
@@ -100,31 +99,14 @@ Campos de `VisitorResponse`: `identification` (enmascarada), `first_name`, `last
 
 ## Inicialización segura de primera instalación
 
-Todos los comandos son manuales (nunca se ejecutan al arrancar FastAPI), se ejecutan desde la raíz del backend y usan una única transacción que se revierte ante cualquier error. Orden obligatorio en una instalación nueva:
-
-```powershell
-# 1. Esquema (sin cambios de modelo en esta fase)
-alembic upgrade head
-
-# 2. Roles y permisos aprobados (no requiere ningún usuario)
-python -m scripts.seed_authorization
-
-# 3. Datos oficiales: validar, comparar con la base y cargar
-python -m scripts.load_reference_data --file C:\ruta\oficial.json --validate-only
-python -m scripts.load_reference_data --file C:\ruta\oficial.json --dry-run
-python -m scripts.load_reference_data --file C:\ruta\oficial.json --apply
-
-# 4. Primer administrador (la contraseña se pide dos veces, sin eco)
-python -m scripts.bootstrap_first_admin --confirm-initialization `
-  --username <usuario> --first-name <nombre> --last-name <apellido> --branch-code <CODIGO_SUCURSAL_CARGADA>
-```
+Usa [los comandos de inicialización .NET](../dotnet/docs/initial-provisioning.md) para aplicar el esquema, cargar el catálogo de autorización, importar los datos institucionales y crear al primer administrador. Son operaciones manuales en la base autorizada. Las operaciones de escritura se revierten ante cualquier error.
 
 **Por qué no se pueden asignar permisos a roles antes del administrador:** `RolePermission.assigned_by_user_id` es obligatorio y referencia a un usuario, y el esquema no se modifica en esta fase. Por eso el paso 2 solo crea `Role` y `Permission`, y el paso 4 crea los `RolePermission` (asignados por el propio primer administrador).
 
-### `seed_authorization`
-Crea los roles y permisos faltantes del catálogo aprobado (`scripts/permission_catalog.py`). Es idempotente. Si un rol o permiso ya existe inactivo, o un permiso con ámbito distinto, aborta sin escribir nada.
+### `seed-authorization`
+Crea los roles y permisos faltantes del catálogo integrado. Es idempotente. Si un rol o permiso ya existe inactivo, o un permiso con ámbito distinto, aborta sin escribir nada.
 
-### `load_reference_data`
+### `load-reference-data`
 Entrada: JSON con las secciones `branch_types`, `branches` (con `branch_type_code`), `visitor_types` y `visit_reasons`; cada elemento lleva `code` (A-Z, 0-9, `-`, `_`) y `name`, y opcionalmente `description` (en sucursales: `region`, `address`, `phone`). No se aceptan campos desconocidos, códigos duplicados ni referencias a tipos de sucursal inexistentes. Plantilla: [examples/reference-data.example.json](examples/reference-data.example.json), con códigos `EJEMPLO_*`; con `is_example` o códigos de ejemplo se rechaza `--apply`.
 
 - `--validate-only`: valida el archivo sin abrir la base.
@@ -133,7 +115,7 @@ Entrada: JSON con las secciones `branch_types`, `branches` (con `branch_type_cod
 
 El archivo oficial lo debe entregar y aprobar la institución (tipos de sucursal, sucursales, tipos de visitante y motivos). No se incluyen datos reales en este repositorio, y el archivo oficial debe guardarse fuera del control de versiones salvo decisión institucional.
 
-### `bootstrap_first_admin`
+### `bootstrap-first-admin`
 Requisitos previos: catálogo de autorización completo y la sucursal indicada existente y activa. Comportamiento:
 
 1. exige `--confirm-initialization`; la contraseña solo se solicita por `getpass` (mínimo 12 caracteres, minúscula, mayúscula y número), se almacena con Argon2 y nunca se registra ni se imprime;
@@ -142,7 +124,7 @@ Requisitos previos: catálogo de autorización completo y la sucursal indicada e
 4. si el usuario indicado ya existe y está correctamente configurado, no cambia nada (idempotente);
 5. aborta, sin modificar privilegios, ante usuarios existentes con otro nombre, configuración parcial (rol inactivo, asignación distinta o faltante, permisos faltantes), catálogo incompleto o sucursal inexistente/inactiva. No promueve usuarios existentes.
 
-`SUPER_ADMIN` por sí solo no basta: la autorización se evalúa por permisos efectivos, y los permisos `BRANCH` además exigen una asignación vigente a una sucursal activa. Por eso el administrador debe tener sucursal. Los scripts `seed_roles`, `seed_permissions` y `bootstrap_user` están **obsoletos**: ya no escriben nada y indican el procedimiento vigente. `seed_role_permissions --assigned-by-user-id` sigue vigente solo para re-sincronizar grants (por ejemplo tras añadir permisos al catálogo: primero `seed_authorization`, luego `seed_role_permissions`) cuando ya existe un usuario; solo agrega, nunca revoca.
+`SUPER_ADMIN` requiere permisos efectivos. Los permisos `BRANCH` también exigen una asignación vigente a una sucursal activa. Para agregar concesiones aprobadas tras ampliar el catálogo, ejecuta `seed-authorization` y luego `sync-role-permissions --assigned-by-user-id <id>`. La sincronización conserva las concesiones existentes.
 
 ## API de catálogos
 
@@ -160,9 +142,7 @@ Un usuario sin permiso relevante, o con permisos de sucursal pero sin asignació
 
 ## Desarrollo y comprobaciones
 
-- Configuración de ejemplo: `.env.example`; los secretos locales deben permanecer fuera de Git.
-- `JWT_SECRET_KEY` debe tener al menos 32 caracteres; en `ENVIRONMENT=production` la aplicación no arranca con una clave menor, y en otros entornos solo registra una advertencia. Nunca imprimir ni versionar la clave.
-- Pruebas: `pytest -q`.
-- Ejecución: `uvicorn main:app --reload`.
-- Estado de esquema: `alembic current`, `alembic heads`, `alembic check`.
-- Documentación interactiva: `/docs`; OpenAPI JSON: `/openapi.json`.
+- Configuración de desarrollo y ejecución: [README](../README.md). Mantén los secretos fuera de Git.
+- Pruebas: `dotnet test dotnet/SeNaSaVisits.sln`.
+- Estado de esquema: `dotnet run --project .\dotnet\src\SeNaSaVisits.Migrations -- status`. Consulta la [guía de migraciones .NET](../dotnet/docs/sql-server-migrations.md).
+- En desarrollo: Swagger UI en `/swagger` y OpenAPI JSON en `/swagger/v1/swagger.json`.

@@ -40,8 +40,8 @@ public sealed class VisitorsControllerTests
             .OrderBy(route => route).ToArray();
         Assert.Equal(
         [
-            "GET ", "GET {visitorId:long}", "PATCH {visitorId:long}", "POST ",
-            "POST {visitorId:long}/activate", "POST {visitorId:long}/deactivate"
+            "GET ", "GET {visitor_id}", "PATCH {visitor_id}", "POST ",
+            "POST {visitor_id}/activate", "POST {visitor_id}/deactivate"
         ], routes);
     }
 
@@ -50,7 +50,10 @@ public sealed class VisitorsControllerTests
     {
         using var factory = new VisitorsApiFactory();
         factory.State.Grant("VIEW_VISITORS");
-        var response = await factory.AuthenticatedClient().GetAsync("/api/visitors?search=secret&page_size=20");
+        using var client = factory.AuthenticatedClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/visitors?branch_id=99")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.GetAsync("/api/visitors?branch_id=invalid")).StatusCode);
+        var response = await client.GetAsync("/api/visitors?search=secret&page_size=20");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -366,6 +369,7 @@ public sealed class VisitorsControllerTests
 
     private sealed class FakeUsers : IUserRepository
     {
+        public Task LockAdministrationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         private readonly User user = new() { Id = 77, Username = "actor", FirstName = "A", LastName = "B", PasswordHash = "unused", IsActive = true, CreatedAt = Now, UpdatedAt = Now };
         public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken) => Task.FromResult<User?>(userId == user.Id ? user : null);
         public Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(UserSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
