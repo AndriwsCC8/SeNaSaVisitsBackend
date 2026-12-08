@@ -48,6 +48,61 @@ public sealed class SqlVisitReportRepository(ISqlConnectionFactory factory, ISql
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    public Task<VisitReportAnalytics> AnalyticsAsync(DateOnly month, long? scopedBranchId, CancellationToken cancellationToken)
+    {
+        // The Dominican Republic uses UTC-04 year-round for these reporting periods.
+        DateTime UtcStart(DateOnly date) => date.ToDateTime(new TimeOnly(4, 0), DateTimeKind.Utc);
+        const string sql = """
+            SELECT CONVERT(char(7), DATEADD(hour, -4, entry_at), 120) AS period,
+                COUNT(*) AS total, COUNT(DISTINCT visitor_id) AS unique_visitors,
+                AVG(CASE WHEN status='COMPLETED' AND exit_at>=entry_at
+                    THEN DATEDIFF_BIG(second, entry_at, exit_at)/60.0 END) AS average_minutes
+            FROM visits
+            WHERE entry_at>=@history AND entry_at<@end AND (@branch IS NULL OR branch_id=@branch)
+            GROUP BY CONVERT(char(7), DATEADD(hour, -4, entry_at), 120)
+            ORDER BY period;
+
+            SELECT department.name, COUNT(*) AS total
+            FROM visits
+            CROSS APPLY (VALUES (COALESCE(NULLIF(TRIM(JSON_VALUE(registration_details,'$.Department')),N''),N'Sin departamento'))) AS department(name)
+            WHERE entry_at>=@start AND entry_at<@end AND (@branch IS NULL OR branch_id=@branch)
+            GROUP BY department.name
+            ORDER BY total DESC, department.name;
+
+            SELECT DATEPART(hour, DATEADD(hour, -4, entry_at)) AS local_hour, COUNT(*) AS total
+            FROM visits
+            WHERE entry_at>=@start AND entry_at<@end AND (@branch IS NULL OR branch_id=@branch)
+            GROUP BY DATEPART(hour, DATEADD(hour, -4, entry_at))
+            ORDER BY local_hour;
+            """;
+
+        return SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            await using var command = SqlExecution.Command(connection, transaction, sql,
+                SqlExecution.Parameter("@history", SqlDbType.DateTime2, UtcStart(month.AddMonths(-5))),
+                SqlExecution.Parameter("@start", SqlDbType.DateTime2, UtcStart(month)),
+                SqlExecution.Parameter("@end", SqlDbType.DateTime2, UtcStart(month.AddMonths(1))),
+                SqlExecution.Parameter("@branch", SqlDbType.BigInt, scopedBranchId));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var months = new List<ReportMonthMetrics>();
+            var departments = new List<DistributionItem>();
+            var hours = new List<ReportHour>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                months.Add(new(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2),
+                    reader.IsDBNull(3) ? null : (double)reader.GetDecimal(3)));
+            await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var name = reader.GetString(0);
+                departments.Add(new(name, name, reader.GetInt32(1)));
+            }
+            await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                hours.Add(new(reader.GetInt32(0), reader.GetInt32(1)));
+            return new VisitReportAnalytics(months, departments, hours);
+        }, cancellationToken);
+    }
+
     public Task<bool> BranchExistsAndIsActiveAsync(long branchId, CancellationToken cancellationToken) => ExistsAsync("SELECT TOP (1) 1 FROM branches WHERE id=@id AND is_active=1;", branchId, cancellationToken);
     public Task<bool> ReasonExistsAsync(long reasonId, CancellationToken cancellationToken) => ExistsAsync("SELECT TOP (1) 1 FROM visit_reasons WHERE id=@id;", reasonId, cancellationToken);
     public Task<bool> VisitorExistsAsync(long visitorId, CancellationToken cancellationToken) => ExistsAsync("SELECT TOP (1) 1 FROM visitors WHERE id=@id;", visitorId, cancellationToken);

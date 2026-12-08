@@ -16,7 +16,7 @@ public sealed class DashboardAndReportUseCaseTests
     {
         var reader = new FakeDashboardReader();
         var permissions = new FakePermissions(global: false);
-        var service = new DashboardService(reader, permissions, CreateBranchAccess(), new FakeCurrentUser());
+        var service = new DashboardService(reader, permissions, CreateBranchAccess(), new FakeCurrentUser(), new FakeClock());
 
         var branchResult = await service.SummaryAsync(new ScopedDateRequest(), default);
         Assert.Equal(7, branchResult.BranchId);
@@ -32,7 +32,7 @@ public sealed class DashboardAndReportUseCaseTests
     public async Task DashboardRejectsInvalidExclusiveDateRange()
     {
         var service = new DashboardService(new FakeDashboardReader(), new FakePermissions(false),
-            CreateBranchAccess(), new FakeCurrentUser());
+            CreateBranchAccess(), new FakeCurrentUser(), new FakeClock());
         var date = new DateTime(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc);
 
         await Assert.ThrowsAsync<ApplicationValidationException>(() =>
@@ -73,6 +73,8 @@ public sealed class DashboardAndReportUseCaseTests
         public Task<IReadOnlyList<DashboardDay>> GetVisitsByDayAsync(long? branchId, DateTime? dateFromUtc, DateTime? dateToUtc, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<DashboardDay>>([]);
         public Task<IReadOnlyList<DistributionItem>> GetVisitsByStatusAsync(long? branchId, DateTime? dateFromUtc, DateTime? dateToUtc, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<DistributionItem>>([]);
         public Task<IReadOnlyList<DistributionItem>> GetVisitsByReasonAsync(long? branchId, DateTime? dateFromUtc, DateTime? dateToUtc, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<DistributionItem>>([]);
+        public Task<DashboardOperations> GetOperationsAsync(long? branchId, DateTime nowUtc, CancellationToken cancellationToken) =>
+            Task.FromResult(new DashboardOperations([], []));
     }
 
     private sealed class FakeReportReader : IVisitReportReader
@@ -92,6 +94,9 @@ public sealed class DashboardAndReportUseCaseTests
             LastGroupFilters = filters;
             return Task.FromResult<IReadOnlyList<DistributionItem>>([]);
         }
+        public Task<VisitReportAnalytics> AnalyticsAsync(DateOnly month, long? scopedBranchId, CancellationToken cancellationToken) =>
+            Task.FromResult(new VisitReportAnalytics([], [], []));
+
         public Task<bool> BranchExistsAndIsActiveAsync(long branchId, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> ReasonExistsAsync(long reasonId, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> VisitorExistsAsync(long visitorId, CancellationToken cancellationToken) => Task.FromResult(true);

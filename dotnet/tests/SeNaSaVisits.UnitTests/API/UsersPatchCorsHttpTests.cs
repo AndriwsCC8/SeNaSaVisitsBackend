@@ -44,18 +44,15 @@ public sealed class UsersPatchCorsHttpTests
     }
 
     [Theory]
-    [InlineData(false, HttpStatusCode.Conflict)]
-    [InlineData(true, HttpStatusCode.OK)]
-    public async Task DeactivatingSuperadministratorRequiresAnActivePeerInTheSameOffice(bool hasPeer, HttpStatusCode expected)
+    [InlineData(false, true, HttpStatusCode.Forbidden)]
+    [InlineData(true, false, HttpStatusCode.Conflict)]
+    [InlineData(true, true, HttpStatusCode.OK)]
+    public async Task DeactivatingSuperadministratorRequiresSuperadminActorAndActivePeerInSameOffice(bool actorIsSuperAdmin, bool hasPeer, HttpStatusCode expected)
     {
         using var factory = new UsersApiFactory([AllowedOrigin]);
         factory.State.TargetIsSuperAdministrator = true;
         var target = factory.State.User;
-        target.BranchAssignments.Add(new UserBranchAssignment
-        {
-            UserId = target.Id, BranchId = 12, Branch = new Branch { Id = 12, Code = "CENTRAL", Name = "Sede Central" },
-            ValidFrom = DateTime.UtcNow.AddDays(-1), Status = UserBranchAssignmentStatus.Active
-        });
+        factory.State.IsSuperAdministrator = actorIsSuperAdmin;
         factory.State.Users.HasSameOfficePeer = hasPeer;
         var client = factory.CreateAuthenticatedClient();
 
@@ -63,18 +60,43 @@ public sealed class UsersPatchCorsHttpTests
         var response = await client.PostAsync("/api/users/41/deactivate", null);
 
         Assert.Equal(expected, response.StatusCode);
-        Assert.Equal(!hasPeer, target.IsActive);
+        Assert.Equal(expected != HttpStatusCode.OK, target.IsActive);
     }
 
-    [Fact]
-    public async Task DeleteRequiresSuperAdministratorEvenWithManageUsers()
+    [Theory]
+    [InlineData("AUDITOR", 12, true)]
+    [InlineData("RECEPTIONIST", 12, true)]
+    [InlineData("AUDITOR", 13, false)]
+    [InlineData("ADMIN", 12, false)]
+    [InlineData("SUPER_ADMIN", 12, false)]
+    public async Task OfficeAdministratorCanOnlyManageLowerRolesInOwnOffice(string role, int branchId, bool allowed)
     {
         using var factory = new UsersApiFactory([AllowedOrigin]);
-        var response = await factory.CreateAuthenticatedClient().DeleteAsync("/api/users/41");
+        factory.State.TargetRole = role;
+        factory.State.User.BranchAssignments.Single().BranchId = branchId;
+        using var client = factory.CreateAuthenticatedClient();
 
+        Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden,
+            (await Patch(client, """{"first_name":"Edited"}""")).StatusCode);
+        Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden,
+            (await client.PostAsync("/api/users/41/deactivate", null)).StatusCode);
+        Assert.Equal(allowed ? HttpStatusCode.NoContent : HttpStatusCode.Forbidden,
+            (await client.DeleteAsync("/api/users/41")).StatusCode);
+        Assert.Equal(allowed, factory.State.User.DeletedAt.HasValue);
+        Assert.Equal(allowed ? 3 : 0, factory.State.Users.SaveCount);
+    }
+
+    [Theory]
+    [InlineData("ADMIN")]
+    [InlineData("SUPER_ADMIN")]
+    [InlineData("admin")]
+    public async Task OfficeAdministratorCannotPromoteLowerAccountToAdministrativeRole(string role)
+    {
+        using var factory = new UsersApiFactory([AllowedOrigin]);
+        using var client = factory.CreateAuthenticatedClient();
+        var response = await Patch(client, System.Text.Json.JsonSerializer.Serialize(new { role_code = role }));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.True(factory.State.User.IsActive);
-        Assert.Null(factory.State.User.DeletedAt);
+        Assert.Equal(0, factory.State.Users.SaveCount);
     }
 
     [Fact]
@@ -327,7 +349,8 @@ public sealed class UsersPatchCorsHttpTests
     public sealed class UserApiTestState
     {
         public bool IsSuperAdministrator { get; set; }
-        public bool TargetIsSuperAdministrator { get; set; }
+        public string TargetRole { get; set; } = "RECEPTIONIST";
+        public bool TargetIsSuperAdministrator { set => TargetRole = value ? "SUPER_ADMIN" : "RECEPTIONIST"; }
         public User User { get; } = new()
         {
             Id = 41, Username = "patch-user", Email = "old@example.test", FirstName = "OldFirst", LastName = "OldLast",
@@ -339,17 +362,24 @@ public sealed class UsersPatchCorsHttpTests
 
         public UserApiTestState()
         {
-            Users = new UserApiUsersFake(User);
+            var actor = new User { Id = 7, IsActive = true, Username = "office-admin", FirstName = "Office", LastName = "Admin", PasswordHash = "test" };
+            foreach (var user in new[] { actor, User })
+                user.BranchAssignments.Add(new UserBranchAssignment
+                {
+                    UserId = user.Id, BranchId = 12, Branch = new Branch { Id = 12, Code = "CENTRAL", Name = "Sede Central" },
+                    ValidFrom = DateTime.UtcNow.AddDays(-1), Status = UserBranchAssignmentStatus.Active
+                });
+            Users = new UserApiUsersFake(User, actor);
             Permissions = new UserApiPermissionEvaluator(this);
         }
     }
 
-    public sealed class UserApiUsersFake(User user) : IUserRepository
+    public sealed class UserApiUsersFake(User user, User actor) : IUserRepository
     {
         public Task LockAdministrationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public int SaveCount { get; private set; }
         public bool HasSameOfficePeer { get; set; }
-        public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken) => Task.FromResult<User?>(user.Id == userId ? user : null);
+        public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken) => Task.FromResult<User?>(user.Id == userId ? user : actor.Id == userId ? actor : null);
         public Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(UserSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken)
         {
             Assert.Equal(12L, criteria.BranchId);
@@ -376,11 +406,13 @@ public sealed class UsersPatchCorsHttpTests
 
     public sealed class UserApiRolesFake(UserApiTestState state) : IRoleRepository
     {
-        public Task<Role?> GetByCodeAsync(string roleCode, CancellationToken cancellationToken) => Task.FromResult<Role?>(null);
-        public Task<IReadOnlyList<Role>> ListActiveForUserAsync(long userId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<Role>>((state.IsSuperAdministrator && userId == 7) || (state.TargetIsSuperAdministrator && userId == 41)
-                ? [new Role { Code = "SUPER_ADMIN", Name = "Superadministrador", IsActive = true }]
-                : []);
+        public Task<Role?> GetByCodeAsync(string roleCode, CancellationToken cancellationToken) =>
+            Task.FromResult<Role?>(new Role { Code = roleCode.Trim().ToUpperInvariant(), Name = roleCode });
+        public Task<IReadOnlyList<Role>> ListActiveForUserAsync(long userId, CancellationToken cancellationToken)
+        {
+            var code = userId == 7 ? (state.IsSuperAdministrator ? "SUPER_ADMIN" : "ADMIN") : state.TargetRole;
+            return Task.FromResult<IReadOnlyList<Role>>([new Role { Code = code, Name = code }]);
+        }
         public Task ReplaceActiveRoleAsync(long userId, Role role, long assignedByUserId, DateTime atUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
@@ -426,7 +458,7 @@ public sealed class UsersPatchCorsHttpTests
         {
             if (!Request.Headers.TryGetValue("X-Test-Authenticated", out var value) || value != "true")
                 return Task.FromResult(AuthenticateResult.NoResult());
-            var identity = new ClaimsIdentity([new Claim("sub", "41"), new Claim("type", "access")], TestScheme);
+            var identity = new ClaimsIdentity([new Claim("sub", "7"), new Claim("type", "access")], TestScheme);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), TestScheme)));
         }
     }

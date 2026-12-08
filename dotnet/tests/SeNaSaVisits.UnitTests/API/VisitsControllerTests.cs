@@ -52,7 +52,7 @@ public sealed partial class VisitsControllerTests
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>() is not null)
             .ToArray();
-        Assert.Equal(41, endpoints.Length);
+        Assert.Equal(46, endpoints.Length);
         Assert.Equal(6, endpoints.Count(endpoint => endpoint.RoutePattern.RawText?.StartsWith("api/visits", StringComparison.Ordinal) == true));
 
         var swagger = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
@@ -160,6 +160,34 @@ public sealed partial class VisitsControllerTests
         Assert.Equal("CREATE_VISIT", factory.State.Audit.Items[0].Action);
         Assert.DoesNotContain("5550001122", body);
         Assert.DoesNotContain("visitor@example.test", body);
+    }
+
+    [Theory]
+    [InlineData("C-045", 201)]
+    [InlineData(null, 422)]
+    [InlineData("", 422)]
+    public async Task CreateValidatesAndReturnsStructuredRegistrationDetails(string? badge, int status)
+    {
+        using var factory = new VisitsApiFactory();
+        factory.State.GrantRole("CREATE_VISIT");
+        using var client = factory.AuthenticatedClient();
+        var response = await client.PostAsync("/api/visits", Json($$"""
+            {"visitor_id":33,"reason_id":44,"visited_person":"Anfitrión de prueba",
+             "registration_details":{"badge_number":{{JsonSerializer.Serialize(badge)}},"management":"Operaciones",
+             "department":"Recepción","floor":"2","estimated_minutes":60,
+             "equipment":[{"type":"Laptop","brand":"Marca","model":"Modelo","serial":"Serie"}]}
+            }
+            """));
+        Assert.Equal((HttpStatusCode)status, response.StatusCode);
+        if (status == 201)
+        {
+            var details = Assert.Single(factory.State.Visits.AddedVisits).RegistrationDetails!;
+            Assert.Equal(badge, details.BadgeNumber);
+            Assert.Equal("Serie", Assert.Single(details.Equipment).Serial);
+            Assert.Contains("\"registration_details\"", await response.Content.ReadAsStringAsync());
+        }
+        else
+            Assert.Empty(factory.State.Visits.AddedVisits);
     }
 
     [Theory]
@@ -433,6 +461,8 @@ public sealed partial class VisitsControllerTests
                 services.AddSingleton<IAuditWriter>(State.Audit);
                 services.RemoveAll<IAuditReader>();
                 services.AddSingleton<IAuditReader>(State.AuditReader);
+                services.RemoveAll<IBranchConfigurationStore>();
+                services.AddSingleton<IBranchConfigurationStore, FakeBranchConfiguration>();
                 services.RemoveAll<IDashboardReader>();
                 services.AddSingleton<IDashboardReader>(State.Dashboard);
                 services.RemoveAll<IVisitReportReader>();
@@ -491,6 +521,10 @@ public sealed partial class VisitsControllerTests
     {
         public Task LockAdministrationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public bool IsActive { get; set; } = true;
+        public void GrantSuperAdministrator() => user.UserRoles.Add(new UserRole
+        {
+            Role = new Role { Code = "SUPER_ADMIN", Name = "Superadministrador" }
+        });
         private readonly User user = new() { Id = 77, Username = "fictional-actor", FirstName = "Test", LastName = "Actor", PasswordHash = "not-used", IsActive = true, CreatedAt = Now, UpdatedAt = Now };
         public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken) => Task.FromResult<User?>(userId == user.Id && IsActive ? user : null);
         public Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(UserSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -549,7 +583,8 @@ public sealed partial class VisitsControllerTests
         public bool ReasonActive { get; set; } = true;
 
         public Task<Visitor?> GetVisitorAsync(long visitorId, CancellationToken cancellationToken) => Task.FromResult<Visitor?>(!MissingVisitor && visitorId == 33
-            ? new Visitor { Id = 33, Identification = VisitorIdentification.From("123456789"), FirstName = "Fictional", LastName = "Visitor", Phone = "5550001122", Email = "visitor@example.test", Company = "Example", IsActive = VisitorActive, CreatedAt = Now, UpdatedAt = Now }
+            ? new Visitor { Id = 33, Identification = VisitorIdentification.From("123456789"), FirstName = "Fictional", LastName = "Visitor", Phone = "5550001122", Email = "visitor@example.test", Company = "Example", IsActive = VisitorActive, CreatedAt = Now, UpdatedAt = Now,
+                VisitorType = new VisitorType { Code = "CIUDADANO", Name = "Ciudadano", IsActive = true } }
             : null);
         public Task<VisitReason?> GetReasonAsync(long reasonId, CancellationToken cancellationToken) => Task.FromResult<VisitReason?>(!MissingReason && reasonId == 44
             ? new VisitReason { Id = 44, Code = "PURPOSE", Name = "Visit purpose", IsActive = ReasonActive, CreatedAt = Now, UpdatedAt = Now }
@@ -632,7 +667,7 @@ public sealed partial class VisitsControllerTests
             var branch = new Branch { Id = source.Branch!.Id, Code = source.Branch.Code, Name = source.Branch.Name, BranchTypeId = source.Branch.BranchTypeId, IsActive = source.Branch.IsActive, CreatedAt = source.Branch.CreatedAt, UpdatedAt = source.Branch.UpdatedAt };
             var user = new User { Id = source.RegisteredBy!.Id, Username = source.RegisteredBy.Username, FirstName = source.RegisteredBy.FirstName, LastName = source.RegisteredBy.LastName, PasswordHash = "not-used", IsActive = source.RegisteredBy.IsActive, CreatedAt = source.RegisteredBy.CreatedAt, UpdatedAt = source.RegisteredBy.UpdatedAt };
             var reason = new VisitReason { Id = source.Reason!.Id, Code = source.Reason.Code, Name = source.Reason.Name, IsActive = source.Reason.IsActive, CreatedAt = source.Reason.CreatedAt, UpdatedAt = source.Reason.UpdatedAt };
-            var result = new Visit { Id = source.Id, VisitorId = source.VisitorId, Visitor = visitor, BranchId = source.BranchId, Branch = branch, RegisteredByUserId = source.RegisteredByUserId, RegisteredBy = user, EntryAt = source.EntryAt, ReasonId = source.ReasonId, Reason = reason, Destination = source.Destination, VisitedPerson = source.VisitedPerson, Notes = source.Notes, CreatedAt = source.CreatedAt, UpdatedAt = source.UpdatedAt };
+            var result = new Visit { Id = source.Id, VisitorId = source.VisitorId, Visitor = visitor, BranchId = source.BranchId, Branch = branch, RegisteredByUserId = source.RegisteredByUserId, RegisteredBy = user, EntryAt = source.EntryAt, ReasonId = source.ReasonId, Reason = reason, Destination = source.Destination, VisitedPerson = source.VisitedPerson, Notes = source.Notes, CreatedAt = source.CreatedAt, UpdatedAt = source.UpdatedAt, RegistrationDetails = source.RegistrationDetails };
             if (source.Status == VisitStatus.Completed) { result.Complete(source.CompletedByUserId!.Value, source.ExitAt!.Value); result.CompletedBy = source.CompletedBy; }
             else if (source.Status == VisitStatus.Cancelled) { result.Cancel(source.CancelledByUserId!.Value, source.CancelledAt!.Value, source.CancellationReason!); result.CancelledBy = source.CancelledBy; }
             return result;

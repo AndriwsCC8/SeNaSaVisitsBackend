@@ -217,8 +217,8 @@ public sealed class SqlServerPhase4CIntegrationTests
         var reader = new SqlAuditReader(factory, accessor);
         var audit = await reader.SearchAsync(new AuditSearchCriteria(null, null, "Visit", visitId, branchId, null, null), 1, 10, ct);
         Assert.Equal(2, audit.Total);
-        Assert.Single(audit.Items, item => item.Action == "CREATE_VISIT");
-        Assert.Single(audit.Items, item => item.Action == (persisted.Status == VisitStatus.Completed ? "CHECKOUT_VISIT" : "CANCEL_VISIT"));
+        Assert.Single(audit.Items, item => item.Log.Action == "CREATE_VISIT");
+        Assert.Single(audit.Items, item => item.Log.Action == (persisted.Status == VisitStatus.Completed ? "CHECKOUT_VISIT" : "CANCEL_VISIT"));
         foreach (var response in responses) response.Dispose();
     }
 

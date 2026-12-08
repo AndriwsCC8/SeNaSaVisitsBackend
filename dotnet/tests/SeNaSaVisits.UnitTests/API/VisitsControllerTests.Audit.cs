@@ -35,6 +35,7 @@ public sealed partial class VisitsControllerTests
         using var factory = new VisitsApiFactory();
         factory.State.SetScope(AuditPermission, PermissionScope.Global);
         factory.State.Permissions.RoleGrants.Add(AuditPermission);
+        factory.State.Users.GrantSuperAdministrator();
         using var client = factory.AuthenticatedClient();
         using var document = JsonDocument.Parse(await client.GetStringAsync(AuditPath));
         var body = document.RootElement;
@@ -46,6 +47,9 @@ public sealed partial class VisitsControllerTests
         Assert.Equal(5000000001L, items[1].GetProperty("id").GetInt64());
         Assert.Equal(5000000000L, items[2].GetProperty("id").GetInt64());
         Assert.Equal(77L, items[1].GetProperty("actor_user_id").GetInt64());
+        Assert.Equal("fictional-target", items[0].GetProperty("entity_username").GetString());
+        Assert.Equal("fictional-actor", items[1].GetProperty("actor_username").GetString());
+        Assert.Equal("Sede Central", items[1].GetProperty("actor_branch_name").GetString());
         Assert.Equal(JsonValueKind.Null, items[1].GetProperty("branch_id").ValueKind);
         Assert.Equal("2026-12-03T12:00:00Z", items[1].GetProperty("created_at").GetString());
         Assert.Equal(JsonValueKind.Null, items[1].GetProperty("old_values").ValueKind);
@@ -82,6 +86,7 @@ public sealed partial class VisitsControllerTests
         using var factory = new VisitsApiFactory();
         factory.State.SetScope(AuditPermission, PermissionScope.Global);
         factory.State.Permissions.RoleGrants.Add(AuditPermission);
+        factory.State.Users.GrantSuperAdministrator();
         using var client = factory.AuthenticatedClient();
         using var response = await client.GetAsync(AuditPath + "?" + query);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
@@ -114,6 +119,9 @@ public sealed partial class VisitsControllerTests
         factory.State.ClearDirectGrants();
         factory.State.Permissions.RoleGrants.Clear();
         factory.State.AddDirectGrant(AuditPermission, PermissionEffect.Allow, null);
+        Assert.Equal(HttpStatusCode.Forbidden, (await authenticated.GetAsync(AuditPath)).StatusCode);
+        Assert.Null(factory.State.AuditReader.LastCriteria);
+        factory.State.Users.GrantSuperAdministrator();
         Assert.Equal(HttpStatusCode.OK, (await authenticated.GetAsync(AuditPath)).StatusCode);
     }
 
@@ -123,6 +131,7 @@ public sealed partial class VisitsControllerTests
         using var factory = new VisitsApiFactory();
         factory.State.SetScope(AuditPermission, PermissionScope.Global);
         factory.State.Permissions.RoleGrants.Add(AuditPermission);
+        factory.State.Users.GrantSuperAdministrator();
         factory.State.AuditReader.Fail = true;
         using var client = factory.AuthenticatedClient();
         using var response = await client.GetAsync(AuditPath);
@@ -137,7 +146,7 @@ public sealed partial class VisitsControllerTests
         public (int Page, int PageSize) LastPage { get; private set; }
         public bool Fail { get; set; }
 
-        public Task<(IReadOnlyList<AuditLog> Items, int Total)> SearchAsync(
+        public Task<(IReadOnlyList<AuditReadRow> Items, int Total)> SearchAsync(
             AuditSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken)
         {
             LastCriteria = criteria;
@@ -165,7 +174,10 @@ public sealed partial class VisitsControllerTests
                 (criteria.DateFromUtc is null || log.CreatedAt >= criteria.DateFromUtc) &&
                 (criteria.DateToUtc is null || log.CreatedAt < criteria.DateToUtc))
                 .OrderByDescending(log => log.CreatedAt).ThenByDescending(log => log.Id).ToArray();
-            return Task.FromResult<(IReadOnlyList<AuditLog>, int)>((visible.Skip((page - 1) * pageSize).Take(pageSize).ToArray(), visible.Length));
+            return Task.FromResult<(IReadOnlyList<AuditReadRow>, int)>((visible.Skip((page - 1) * pageSize).Take(pageSize).Select(log => new AuditReadRow(log,
+                log.ActorUserId == 77 ? "fictional-actor" : null,
+                log.EntityId == 5000000010 ? "fictional-target" : null,
+                log.ActorUserId == 77 ? "Sede Central" : null)).ToArray(), visible.Length));
         }
     }
 }

@@ -15,9 +15,11 @@ public interface IAuditWriter
     Task AppendAsync(AuditLog auditLog, CancellationToken cancellationToken, IApplicationTransaction? transaction = null);
 }
 
+public sealed record AuditReadRow(AuditLog Log, string? ActorUsername, string? EntityUsername, string? ActorBranchName);
+
 public interface IAuditReader
 {
     /// <summary>Returns filtered rows ordered by CreatedAt DESC, then Id DESC; this is a global query port.</summary>
-    Task<(IReadOnlyList<AuditLog> Items, int Total)> SearchAsync(
+    Task<(IReadOnlyList<AuditReadRow> Items, int Total)> SearchAsync(
         AuditSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken);
 }

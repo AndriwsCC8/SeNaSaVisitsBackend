@@ -16,13 +16,18 @@ public sealed partial class VisitsControllerTests
             GET /api/auth/permissions/{permission_code}|branch_id,permission_code
             GET /api/branch-types|include_inactive
             GET /api/branches|include_inactive
+            GET /api/configuration|
+            PUT /api/configuration|
+            GET /api/configuration/session|
             GET /api/dashboard/summary|date_from,date_to
+            GET /api/dashboard/operations|
             GET /api/dashboard/visits-by-day|date_from,date_to
             GET /api/dashboard/visits-by-reason|date_from,date_to
             GET /api/dashboard/visits-by-status|date_from,date_to
             GET /api/health|
             GET /api/health/db|
             GET /api/reports/visits|branch_id,date_from,date_to,page,page_size,reason_id,registered_by_user_id,search,status,visitor_id
+            GET /api/reports/visits/analytics|month
             GET /api/reports/visits/summary|branch_id,date_from,date_to,group_by,reason_id,registered_by_user_id,search,status,visitor_id
             GET /api/roles|
             GET /api/users|branch_id,is_active,page,page_size,role_code,search
@@ -43,7 +48,7 @@ public sealed partial class VisitsControllerTests
             PATCH /api/visitors/{visitor_id}|branch_id,visitor_id
             POST /api/visitors/{visitor_id}/activate|branch_id,visitor_id
             POST /api/visitors/{visitor_id}/deactivate|branch_id,visitor_id
-            GET /api/visits|branch_id,date_from,date_to,page,page_size,reason_id,search,status,visitor_id
+            GET /api/visits|badge_number,branch_id,date_from,date_to,page,page_size,reason_id,search,status,visitor_id
             POST /api/visits|branch_id
             GET /api/visits/{visit_id}|branch_id,visit_id
             PATCH /api/visits/{visit_id}|branch_id,visit_id

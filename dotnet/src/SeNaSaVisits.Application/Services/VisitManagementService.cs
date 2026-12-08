@@ -22,6 +22,7 @@ public sealed class VisitManagementService(
     {
         request.Page.Validate();
         InputValidators.MaxLength(request.Search, 100, "search");
+        InputValidators.MaxLength(request.BadgeNumber, 50, "badge_number");
         var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_VISITS", context.BranchId, cancellationToken).ConfigureAwait(false);
         DateTime? from = request.DateFrom is null ? null : ApplicationTime.ToUtc(request.DateFrom.Value);
@@ -30,7 +31,7 @@ public sealed class VisitManagementService(
         if (request.Status is not null && request.Status is not ("ACTIVE" or "COMPLETED" or "CANCELLED"))
             throw new ApplicationValidationException("The visit status is invalid.");
         var result = await visits.SearchInBranchAsync(new VisitSearchCriteria(context.BranchId, request.Status,
-            request.VisitorId, request.ReasonId, from, to, request.Search), request.Page.Page,
+            request.VisitorId, request.ReasonId, from, to, request.Search, NormalizeOptional(request.BadgeNumber)), request.Page.Page,
             request.Page.PageSize, cancellationToken).ConfigureAwait(false);
         return new PageResult<VisitDto>(result.Items.Select(VisitDtoMapper.ToDto).ToArray(), result.Total,
             request.Page.Page, request.Page.PageSize);
@@ -69,6 +70,7 @@ public sealed class VisitManagementService(
             Destination = NormalizeOptional(request.Destination),
             VisitedPerson = NormalizeOptional(request.VisitedPerson),
             Notes = NormalizeOptional(request.Notes),
+            RegistrationDetails = ValidateRegistration(request, visitor.VisitorType, reason, now),
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -85,6 +87,54 @@ public sealed class VisitManagementService(
             return true;
         }, cancellationToken).ConfigureAwait(false);
         return VisitDtoMapper.ToDto(await GetVisit(visit.Id, context.BranchId, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static VisitRegistrationDetails? ValidateRegistration(VisitCreateRequest request, VisitorType? type, VisitReason reason, DateTime now)
+    {
+        if (request.RegistrationDetails is not { } details) return null;
+        InputValidators.RequiredText(details.BadgeNumber, "badge_number", 50);
+        InputValidators.RequiredText(details.Department, "department", 150);
+        InputValidators.RequiredText(details.Floor, "floor", 50);
+        InputValidators.RequiredText(request.VisitedPerson, "visited_person", 200);
+        InputValidators.MaxLength(details.Management, 150, "management");
+        InputValidators.MaxLength(details.ReasonDetail, 300, "reason_detail");
+        if (reason.Code == "OTRO")
+            InputValidators.RequiredText(details.ReasonDetail, "reason_detail", 300);
+        if (type is null || !type.IsActive)
+            throw new ApplicationValidationException("The visitor must have an active visitor type.");
+
+        if (type.Code == "CONTRATISTA_PERMANENTE")
+        {
+            if (details.ExpectedEndDate is null || details.ExpectedEndDate < DateOnly.FromDateTime(now.AddHours(-4)) || details.EstimatedMinutes is not null)
+                throw new ApplicationValidationException("Permanent contractors require a valid expected end date.");
+        }
+        else if (details.EstimatedMinutes is null or < 1 or > 1440 || details.ExpectedEndDate is not null)
+        {
+            throw new ApplicationValidationException("An estimated duration between 1 and 1440 minutes is required.");
+        }
+
+        if (details.Equipment is null || details.Equipment.Count > 7)
+            throw new ApplicationValidationException("Invalid equipment list.");
+        var equipmentTypes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var equipment in details.Equipment)
+        {
+            if (equipment is null || equipment.Type is not ("Laptop" or "Proyector" or "Tablet" or "Cámara Fotográfica" or "Disco Duro Externo" or "Herramientas" or "Otro")
+                || !equipmentTypes.Add(equipment.Type))
+                throw new ApplicationValidationException("Invalid or duplicate equipment type.");
+            InputValidators.MaxLength(equipment.Brand, 100, "brand");
+            InputValidators.MaxLength(equipment.Model, 100, "model");
+            InputValidators.MaxLength(equipment.Serial, 100, "serial");
+            InputValidators.MaxLength(equipment.Description, 300, "description");
+            if (equipment.Type == "Otro")
+                InputValidators.RequiredText(equipment.Description, "description", 300);
+            else if (equipment.Type != "Herramientas")
+            {
+                InputValidators.RequiredText(equipment.Brand, "brand", 100);
+                InputValidators.RequiredText(equipment.Model, "model", 100);
+                InputValidators.RequiredText(equipment.Serial, "serial", 100);
+            }
+        }
+        return details with { BadgeNumber = details.BadgeNumber!.Trim(), VisitorType = type.Name, VisitorTypeCode = type.Code };
     }
 
     public async Task<VisitDto> UpdateAsync(long visitId, VisitUpdateRequest request,

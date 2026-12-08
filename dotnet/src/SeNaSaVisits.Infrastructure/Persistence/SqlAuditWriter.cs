@@ -11,9 +11,17 @@ public sealed class SqlAuditWriter(ISqlConnectionFactory factory, ISqlTransactio
             INSERT INTO audit_logs
                 (actor_user_id, action, entity_type, entity_id, branch_id, old_values, new_values,
                  ip_address, user_agent, correlation_id, created_at)
-            VALUES
-                (@actor_user_id, @action, @entity_type, @entity_id, @branch_id, @old_values, @new_values,
-                 @ip_address, @user_agent, @correlation_id, @created_at);
+            SELECT @actor_user_id, @action, @entity_type, @entity_id, @branch_id, @old_values, @new_values,
+                   @ip_address, @user_agent, @correlation_id, @created_at
+            WHERE @action=N'UPDATE_BRANCH_CONFIGURATION' OR NOT EXISTS (
+                SELECT 1 FROM dbo.branches b
+                WHERE b.audit_enabled=0 AND b.id=COALESCE(@branch_id, (
+                    SELECT TOP (1) a.branch_id FROM dbo.user_branch_assignments a
+                    WHERE a.user_id=@actor_user_id AND a.status='ACTIVE' AND a.valid_from<=@created_at
+                        AND (a.valid_until IS NULL OR a.valid_until>@created_at)
+                    ORDER BY a.valid_from DESC, a.id DESC
+                ))
+            );
             """;
         await SqlExecution.WithConnectionAsync(factory, accessor, transaction, async (connection, dbTransaction) =>
         {

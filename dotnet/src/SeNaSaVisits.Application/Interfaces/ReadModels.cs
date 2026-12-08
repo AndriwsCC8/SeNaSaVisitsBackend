@@ -19,6 +19,9 @@ public sealed record DashboardAggregate(
     int TotalVisits, int ActiveVisits, int CompletedVisits, int CancelledVisits, int UniqueVisitors);
 public sealed record DashboardDay(DateOnly Date, int Total);
 public sealed record DistributionItem(string Code, string Label, int Total);
+public sealed record DashboardEvent(long VisitId, string Kind, DateTime OccurredAt, string? Area);
+public sealed record DashboardArea(string Name, int ActiveVisits);
+public sealed record DashboardOperations(IReadOnlyList<DashboardEvent> Events, IReadOnlyList<DashboardArea> Areas);
 
 public interface IDashboardReader
 {
@@ -27,6 +30,7 @@ public interface IDashboardReader
     Task<IReadOnlyList<DashboardDay>> GetVisitsByDayAsync(long? branchId, DateTime? dateFromUtc, DateTime? dateToUtc, CancellationToken cancellationToken);
     Task<IReadOnlyList<DistributionItem>> GetVisitsByStatusAsync(long? branchId, DateTime? dateFromUtc, DateTime? dateToUtc, CancellationToken cancellationToken);
     Task<IReadOnlyList<DistributionItem>> GetVisitsByReasonAsync(long? branchId, DateTime? dateFromUtc, DateTime? dateToUtc, CancellationToken cancellationToken);
+    Task<DashboardOperations> GetOperationsAsync(long? branchId, DateTime nowUtc, CancellationToken cancellationToken);
 }
 
 public sealed record VisitReportSearch(
@@ -41,6 +45,11 @@ public sealed record VisitReportRow(
     string RegisteredLastName, long? CompletedByUserId, long? CancelledByUserId,
     DateTime? CancelledAt, string? CancellationReason);
 
+public sealed record ReportMonthMetrics(string Month, int Total, int UniqueVisitors, double? AverageMinutes);
+public sealed record ReportHour(int Hour, int Total);
+public sealed record VisitReportAnalytics(IReadOnlyList<ReportMonthMetrics> Months,
+    IReadOnlyList<DistributionItem> Departments, IReadOnlyList<ReportHour> Hours);
+
 public interface IVisitReportReader
 {
     /// <summary>Returns the current SQL-first report projection without phone/email, ordered EntryAt DESC then Id DESC.</summary>
@@ -50,6 +59,8 @@ public interface IVisitReportReader
     /// <summary>Group keys are status, reason, registered_by, or branch; preserve current data-source ordering (not guaranteed).</summary>
     Task<IReadOnlyList<DistributionItem>> GroupAsync(
         VisitReportSearch filters, long? scopedBranchId, string groupBy, CancellationToken cancellationToken);
+
+    Task<VisitReportAnalytics> AnalyticsAsync(DateOnly month, long? scopedBranchId, CancellationToken cancellationToken);
 
     Task<bool> BranchExistsAndIsActiveAsync(long branchId, CancellationToken cancellationToken);
 

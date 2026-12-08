@@ -4,7 +4,7 @@ namespace SeNaSaVisits.Application.DTOs;
 
 public sealed record AuditDto(long Id, long? ActorUserId, string Action, string EntityType,
     long? EntityId, long? BranchId, string? OldValues, string? NewValues,
-    string? IpAddress, string? UserAgent, string? CorrelationId, DateTime CreatedAt);
+    string? IpAddress, string? UserAgent, string? CorrelationId, DateTime CreatedAt, string? ActorUsername, string? EntityUsername, string? ActorBranchName);
 public sealed record AuditSearchRequest
 {
     public PageRequest Page { get; init; } = new(1, 50);

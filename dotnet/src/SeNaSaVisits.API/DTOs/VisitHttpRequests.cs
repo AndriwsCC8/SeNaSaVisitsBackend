@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SeNaSaVisits.Application.Common;
 using SeNaSaVisits.Application.DTOs;
+using SeNaSaVisits.Domain.Entities;
 
 namespace SeNaSaVisits.API.DTOs;
 
@@ -14,6 +15,7 @@ public sealed class VisitCreateHttpRequest
     [JsonPropertyName("destination")] public string? Destination { get; init; }
     [JsonPropertyName("visited_person")] public string? VisitedPerson { get; init; }
     [JsonPropertyName("notes")] public string? Notes { get; init; }
+    [JsonPropertyName("registration_details")] public VisitRegistrationDetails? RegistrationDetails { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }
 
     public VisitCreateRequest ToApplicationRequest()
@@ -22,7 +24,7 @@ public sealed class VisitCreateHttpRequest
         ValidateMaxLength(Destination, 200, "destination");
         ValidateMaxLength(VisitedPerson, 200, "visited_person");
         ValidateMaxLength(Notes, 1000, "notes");
-        return new VisitCreateRequest(VisitorId, ReasonId, EntryAt, Destination, VisitedPerson, Notes);
+        return new VisitCreateRequest(VisitorId, ReasonId, EntryAt, Destination, VisitedPerson, Notes, RegistrationDetails);
     }
 
     internal static void ValidateMaxLength(string? value, int maximumLength, string field)

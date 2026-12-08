@@ -40,7 +40,7 @@ public sealed class VisitorApplicationRulesTests
     }
 
     [Fact]
-    public async Task CreatePreservesPythonWhitespaceUppercaseAndHyphenRulesAndEmptyStringDifference()
+    public async Task CreateNormalizesIdentificationAndRejectsAnEmptyDocument()
     {
         var repository = new FakeVisitorRepository();
         var service = CreateService(repository, canViewContact: true);
@@ -51,8 +51,9 @@ public sealed class VisitorApplicationRulesTests
 
         var emptyRepository = new FakeVisitorRepository();
         var emptyService = CreateService(emptyRepository, true);
-        await emptyService.CreateAsync(new VisitorCreateRequest("Ana", "Ejemplo", string.Empty), null, default);
-        Assert.Null(emptyRepository.Added!.Identification);
+        await Assert.ThrowsAsync<ApplicationValidationException>(() =>
+            emptyService.CreateAsync(new VisitorCreateRequest("Ana", "Ejemplo", string.Empty), null, default));
+        Assert.Null(emptyRepository.Added);
     }
 
     private static Visitor CreateVisitor() => new()

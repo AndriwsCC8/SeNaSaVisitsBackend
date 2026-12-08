@@ -11,11 +11,12 @@ public sealed record VisitBranchDto(long Id, string Code, string Name);
 public sealed record VisitDto(long Id, VisitVisitorDto Visitor, VisitBranchDto Branch, VisitUserDto RegisteredBy,
     DateTime EntryAt, DateTime? ExitAt, VisitReasonDto Reason, string? Destination, string? VisitedPerson,
     string Status, string? Notes, DateTime CreatedAt, DateTime UpdatedAt, VisitUserDto? CompletedBy,
-    VisitUserDto? CancelledBy, DateTime? CancelledAt, string? CancellationReason);
+    VisitUserDto? CancelledBy, DateTime? CancelledAt, string? CancellationReason, VisitRegistrationDetails? RegistrationDetails = null);
 public sealed record VisitSearchRequest(PageRequest Page, string? Status = null, long? VisitorId = null,
-    long? ReasonId = null, DateTime? DateFrom = null, DateTime? DateTo = null, string? Search = null);
+    long? ReasonId = null, DateTime? DateFrom = null, DateTime? DateTo = null, string? Search = null,
+    string? BadgeNumber = null);
 public sealed record VisitCreateRequest(long VisitorId, long ReasonId, DateTime? EntryAt = null,
-    string? Destination = null, string? VisitedPerson = null, string? Notes = null);
+    string? Destination = null, string? VisitedPerson = null, string? Notes = null, VisitRegistrationDetails? RegistrationDetails = null);
 public sealed record VisitUpdateRequest(FieldUpdate<long?> ReasonId, FieldUpdate<string?> Destination,
     FieldUpdate<string?> VisitedPerson, FieldUpdate<string?> Notes);
 public sealed record VisitCompleteRequest(DateTime? ExitAt = null);
@@ -42,7 +43,8 @@ internal static class VisitDtoMapper
             visit.Destination, visit.VisitedPerson, visit.Status.ToString().ToUpperInvariant(), visit.Notes,
             visit.CreatedAt, visit.UpdatedAt,
             visit.CompletedBy is null ? null : ToDto(visit.CompletedBy),
-            visit.CancelledBy is null ? null : ToDto(visit.CancelledBy), visit.CancelledAt, visit.CancellationReason);
+            visit.CancelledBy is null ? null : ToDto(visit.CancelledBy), visit.CancelledAt, visit.CancellationReason,
+            visit.RegistrationDetails);
     }
 
     private static VisitUserDto ToDto(User user) => new(user.Id, user.Username, user.FirstName, user.LastName);

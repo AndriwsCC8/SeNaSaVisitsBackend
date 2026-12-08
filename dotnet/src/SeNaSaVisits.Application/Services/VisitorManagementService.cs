@@ -193,6 +193,7 @@ public sealed class VisitorManagementService(
         InputValidators.RequiredText(request.FirstName, "first_name", 100);
         InputValidators.RequiredText(request.LastName, "last_name", 100);
         InputValidators.MaxLength(request.Identification, 50, "identification");
+        InputValidators.RequiredText(request.Identification, "identification", 50);
         InputValidators.MaxLength(request.Phone, 30, "phone");
         InputValidators.MaxLength(request.Email, 254, "email");
         InputValidators.MaxLength(request.Company, 200, "company");

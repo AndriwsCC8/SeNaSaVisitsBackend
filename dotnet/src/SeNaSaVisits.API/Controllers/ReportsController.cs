@@ -5,6 +5,7 @@ using SeNaSaVisits.API.DTOs;
 using SeNaSaVisits.Application.Common;
 using SeNaSaVisits.Application.DTOs;
 using SeNaSaVisits.Application.Services;
+using SeNaSaVisits.Application.Interfaces;
 
 namespace SeNaSaVisits.API.Controllers;
 
@@ -26,6 +27,16 @@ public sealed class ReportsController(VisitReportService reports) : ControllerBa
         [FromQuery(Name = "page_size")] int pageSize = 25,
         CancellationToken cancellationToken = default) =>
         reports.SearchAsync(query.ToFilters(), new PageRequest(page, pageSize), cancellationToken);
+
+    [HttpGet("analytics")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public Task<VisitReportAnalytics> Analytics([FromQuery, Required] string month, CancellationToken cancellationToken)
+    {
+        if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var start) || start.Year < 1901 || start.Year > 9998)
+            throw new ApplicationValidationException("month must use YYYY-MM format.");
+        return reports.AnalyticsAsync(start, cancellationToken);
+    }
 
     [HttpGet("summary")]
     [ProducesResponseType(StatusCodes.Status200OK)]

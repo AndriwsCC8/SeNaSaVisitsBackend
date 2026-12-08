@@ -30,10 +30,11 @@ public sealed class VisitsController(VisitManagementService visits) : Controller
         [FromQuery(Name = "date_from")] DateTime? dateFrom = null,
         [FromQuery(Name = "date_to")] DateTime? dateTo = null,
         [FromQuery] string? search = null,
+        [FromQuery(Name = "badge_number")] string? badgeNumber = null,
         CancellationToken cancellationToken = default)
     {
         var result = await visits.SearchAsync(new VisitSearchRequest(
-            new PageRequest(page, pageSize), status, visitorId, reasonId, dateFrom, dateTo, search), cancellationToken, AssertedBranchId).ConfigureAwait(false);
+            new PageRequest(page, pageSize), status, visitorId, reasonId, dateFrom, dateTo, search, badgeNumber), cancellationToken, AssertedBranchId).ConfigureAwait(false);
         return Ok(result);
     }
 

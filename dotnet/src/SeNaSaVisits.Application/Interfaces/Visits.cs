@@ -5,7 +5,7 @@ namespace SeNaSaVisits.Application.Interfaces;
 
 public sealed record VisitSearchCriteria(
     long BranchId, string? Status, long? VisitorId, long? ReasonId,
-    DateTime? DateFromUtc, DateTime? DateToUtc, string? Search);
+    DateTime? DateFromUtc, DateTime? DateToUtc, string? Search, string? BadgeNumber = null);
 
 public interface IVisitRepository
 {

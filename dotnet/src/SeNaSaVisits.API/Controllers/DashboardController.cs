@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SeNaSaVisits.API.DTOs;
 using SeNaSaVisits.Application.DTOs;
+using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Application.Services;
 
 namespace SeNaSaVisits.API.Controllers;
@@ -15,6 +16,10 @@ namespace SeNaSaVisits.API.Controllers;
 [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
 public sealed class DashboardController(DashboardService dashboard) : ControllerBase
 {
+    [HttpGet("operations")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public Task<DashboardOperations> Operations(CancellationToken cancellationToken) => dashboard.OperationsAsync(cancellationToken);
+
     [HttpGet("summary")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public Task<DashboardSummaryDto> Summary([FromQuery] ReportDateQuery query, CancellationToken cancellationToken) =>

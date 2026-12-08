@@ -8,8 +8,15 @@ public sealed class DashboardService(
     IDashboardReader dashboard,
     IPermissionEvaluator permissions,
     BranchAccessService branchAccess,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IClock clock)
 {
+    public async Task<DashboardOperations> OperationsAsync(CancellationToken cancellationToken)
+    {
+        var scope = await ResolveScope(cancellationToken).ConfigureAwait(false);
+        return await dashboard.GetOperationsAsync(scope.BranchId, ApplicationTime.ToUtc(clock.UtcNow), cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<DashboardSummaryDto> SummaryAsync(ScopedDateRequest request, CancellationToken cancellationToken)
     {
         var scope = await ResolveScope(cancellationToken).ConfigureAwait(false);

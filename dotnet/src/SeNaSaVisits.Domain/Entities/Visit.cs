@@ -26,6 +26,8 @@ public sealed class Visit : TimestampedEntity
 
     public string? Notes { get; set; }
 
+    public VisitRegistrationDetails? RegistrationDetails { get; set; }
+
     public long? CompletedByUserId { get; private set; }
 
     public long? CancelledByUserId { get; private set; }

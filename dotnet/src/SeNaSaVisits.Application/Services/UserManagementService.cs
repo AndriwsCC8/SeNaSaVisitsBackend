@@ -88,6 +88,7 @@ public sealed class UserManagementService(
         {
             await users.LockAdministrationAsync(ct).ConfigureAwait(false);
             var user = await GetUser(userId, ct).ConfigureAwait(false);
+            var actorIsSuperAdmin = await EnsureAccountManagementAsync(user, ct).ConfigureAwait(false);
             var oldValues = new Dictionary<string, object?>();
             var newValues = new Dictionary<string, object?>();
             if (request.Email.IsSpecified && request.Email.Value is not null && request.Email.Value != user.Email)
@@ -114,14 +115,12 @@ public sealed class UserManagementService(
             }
             if (request.RoleCode.IsSpecified && request.RoleCode.Value is not null)
             {
-                await ReplaceRole(userId, request.RoleCode.Value, currentUser.UserId, ct).ConfigureAwait(false);
+                await ReplaceRole(userId, request.RoleCode.Value, currentUser.UserId, ct, actorIsSuperAdmin).ConfigureAwait(false);
                 newValues["role_code"] = request.RoleCode.Value;
             }
             if (request.Password.IsSpecified && request.Password.Value is { } password)
             {
                 InputValidators.StringLength(password, "password", 8, 256);
-                if (await IsSuperAdministrator(userId, ct).ConfigureAwait(false))
-                    await EnsureSuperAdministrator(currentUser.UserId, ct).ConfigureAwait(false);
                 user.PasswordHash = passwordHasher.Hash(password);
                 newValues["credentials_changed"] = true;
             }
@@ -143,13 +142,12 @@ public sealed class UserManagementService(
         {
             await users.LockAdministrationAsync(ct).ConfigureAwait(false);
             var user = await GetUser(userId, ct).ConfigureAwait(false);
+            await EnsureAccountManagementAsync(user, ct).ConfigureAwait(false);
             if (user.IsActive == active) return MapUser(user);
             if (!active && await IsSuperAdministrator(userId, ct).ConfigureAwait(false))
             {
                 var now = Now();
-                var branchIds = user.BranchAssignments
-                    .Where(assignment => assignment.Branch is { IsActive: true } && assignment.IsEffectiveAt(now))
-                    .Select(assignment => assignment.BranchId).Distinct().ToArray();
+                var branchIds = ActiveOfficeIds(user, now);
                 if (branchIds.Length != 1)
                     throw new ApplicationConflictException("The superadministrator must have a current active office before deactivation.");
 
@@ -173,7 +171,6 @@ public sealed class UserManagementService(
     public async Task DeleteAsync(long userId, AuditContext? auditContext, CancellationToken cancellationToken)
     {
         await EnsurePermission("MANAGE_USERS", null, cancellationToken).ConfigureAwait(false);
-        await EnsureSuperAdministrator(currentUser.UserId, cancellationToken).ConfigureAwait(false);
         if (userId == currentUser.UserId)
             throw new ApplicationConflictException("You cannot delete your own user.");
 
@@ -181,6 +178,7 @@ public sealed class UserManagementService(
         {
             await users.LockAdministrationAsync(ct).ConfigureAwait(false);
             var user = await GetUser(userId, ct).ConfigureAwait(false);
+            await EnsureAccountManagementAsync(user, ct).ConfigureAwait(false);
             if (await IsSuperAdministrator(userId, ct).ConfigureAwait(false))
                 throw new ApplicationConflictException("A superadministrator cannot be deleted.");
 
@@ -323,15 +321,42 @@ public sealed class UserManagementService(
         return assignment;
     }
 
-    private async Task ReplaceRole(long userId, string roleCode, long actorId, CancellationToken cancellationToken)
+    private async Task ReplaceRole(long userId, string roleCode, long actorId, CancellationToken cancellationToken, bool allowAdministrativeRole = true)
     {
         var role = await roles.GetByCodeAsync(roleCode, cancellationToken).ConfigureAwait(false)
             ?? throw new ApplicationNotFoundException("The requested role does not exist.");
         if (!role.IsActive) throw new ApplicationValidationException("The requested role is inactive.");
+        if (!allowAdministrativeRole && role.Code is "ADMIN" or "SUPER_ADMIN")
+            throw new ApplicationForbiddenException("Office administrators may only assign lower roles.");
         if (role.Code == "SUPER_ADMIN" || await IsSuperAdministrator(userId, cancellationToken).ConfigureAwait(false))
             await EnsureSuperAdministrator(actorId, cancellationToken).ConfigureAwait(false);
         await roles.ReplaceActiveRoleAsync(userId, role, actorId, Now(), cancellationToken).ConfigureAwait(false);
     }
+
+    private async Task<bool> EnsureAccountManagementAsync(User target, CancellationToken cancellationToken)
+    {
+        var actorRoles = await roles.ListActiveForUserAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        if (actorRoles.Any(role => role.Code == "SUPER_ADMIN")) return true;
+
+        var targetRoles = await roles.ListActiveForUserAsync(target.Id, cancellationToken).ConfigureAwait(false);
+        if (!actorRoles.Any(role => role.Code == "ADMIN") || currentUser.UserId == target.Id ||
+            targetRoles.Any(role => role.Code is "ADMIN" or "SUPER_ADMIN"))
+            throw new ApplicationForbiddenException("Office administrators may only manage lower roles.");
+
+        var actor = await GetUser(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        var now = Now();
+        var actorOffices = ActiveOfficeIds(actor, now);
+        var targetOffices = ActiveOfficeIds(target, now);
+        if (actorOffices.Length != 1 || targetOffices.Length != 1 || actorOffices[0] != targetOffices[0])
+            throw new ApplicationForbiddenException("Office administrators may only manage users in their own office.");
+
+        return false;
+    }
+
+    private static long[] ActiveOfficeIds(User user, DateTime instant) =>
+        user.BranchAssignments
+            .Where(assignment => assignment.Branch is { IsActive: true } && assignment.IsEffectiveAt(instant))
+            .Select(assignment => assignment.BranchId).Distinct().ToArray();
 
     private async Task<bool> IsSuperAdministrator(long userId, CancellationToken cancellationToken) =>
         (await roles.ListActiveForUserAsync(userId, cancellationToken).ConfigureAwait(false))

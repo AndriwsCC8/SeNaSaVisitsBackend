@@ -1,5 +1,7 @@
 using System.Data;
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
+using SeNaSaVisits.Application.Common;
 using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Domain.Entities;
 using SeNaSaVisits.Domain.Enums;
@@ -17,7 +19,7 @@ public sealed class SqlVisitRepository(
     private const string Select = """
         SELECT v.id,v.visitor_id,v.branch_id,v.registered_by_user_id,v.entry_at,v.exit_at,v.reason_id,
                v.destination,v.visited_person,v.status,v.notes,v.completed_by_user_id,v.cancelled_by_user_id,
-               v.cancelled_at,v.cancellation_reason,v.created_at,v.updated_at,
+               v.cancelled_at,v.cancellation_reason,v.created_at,v.updated_at,v.registration_details,
                vi.identification AS visitor_identification,vi.first_name AS visitor_first_name,vi.last_name AS visitor_last_name,
                vi.phone AS visitor_phone,vi.email AS visitor_email,vi.company AS visitor_company,vi.visitor_type_id,
                vi.is_active AS visitor_is_active,vi.created_at AS visitor_created_at,vi.updated_at AS visitor_updated_at,
@@ -71,6 +73,11 @@ public sealed class SqlVisitRepository(
         if (criteria.ReasonId is not null) { predicates.Add("v.reason_id=@reason_id"); parameters.Add(SqlExecution.Parameter("@reason_id", SqlDbType.BigInt, criteria.ReasonId)); }
         if (criteria.DateFromUtc is not null) { predicates.Add("v.entry_at>=@date_from"); parameters.Add(SqlExecution.Parameter("@date_from", SqlDbType.DateTime2, criteria.DateFromUtc)); }
         if (criteria.DateToUtc is not null) { predicates.Add("v.entry_at<@date_to"); parameters.Add(SqlExecution.Parameter("@date_to", SqlDbType.DateTime2, criteria.DateToUtc)); }
+        if (criteria.BadgeNumber is not null)
+        {
+            predicates.Add("vi.is_active=1 AND JSON_VALUE(v.registration_details, '$.BadgeNumber')=@badge_number");
+            parameters.Add(SqlExecution.Parameter("@badge_number", SqlDbType.NVarChar, criteria.BadgeNumber, 50));
+        }
         if (!string.IsNullOrWhiteSpace(criteria.Search))
         {
             predicates.Add("(vi.first_name LIKE @search OR vi.last_name LIKE @search OR vi.identification_normalized LIKE @search OR vi.company LIKE @search OR v.destination LIKE @search OR v.visited_person LIKE @search)");
@@ -94,8 +101,44 @@ public sealed class SqlVisitRepository(
 
     public async Task AddAsync(Visit visit, CancellationToken cancellationToken)
     {
-        const string sql = "INSERT INTO visits (visitor_id,branch_id,registered_by_user_id,entry_at,exit_at,reason_id,destination,visited_person,status,notes,completed_by_user_id,cancelled_by_user_id,cancelled_at,cancellation_reason,created_at,updated_at) OUTPUT INSERTED.id VALUES (@visitor_id,@branch_id,@registered_by,@entry_at,NULL,@reason_id,@destination,@visited_person,'ACTIVE',@notes,NULL,NULL,NULL,NULL,@created_at,@updated_at);";
-        visit.Id = await ExecuteScalarIdAsync(sql, Parameters(visit), cancellationToken).ConfigureAwait(false);
+        const string sql = "INSERT INTO visits (visitor_id,branch_id,registered_by_user_id,entry_at,exit_at,reason_id,destination,visited_person,status,notes,completed_by_user_id,cancelled_by_user_id,cancelled_at,cancellation_reason,created_at,updated_at,registration_details) OUTPUT INSERTED.id VALUES (@visitor_id,@branch_id,@registered_by,@entry_at,NULL,@reason_id,@destination,@visited_person,'ACTIVE',@notes,NULL,NULL,NULL,NULL,@created_at,@updated_at,@registration_details);";
+        var details = visit.RegistrationDetails is null ? null : JsonSerializer.Serialize(visit.RegistrationDetails);
+        var parameters = Parameters(visit).Append(SqlExecution.Parameter("@registration_details", SqlDbType.NVarChar, details, -1)).ToArray();
+        if (visit.RegistrationDetails?.BadgeNumber is not { } badge)
+        {
+            visit.Id = await ExecuteScalarIdAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        visit.Id = await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            if (transaction is null) throw new InvalidOperationException("Badge assignment requires a transaction.");
+            const string check = """
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource=@lock_resource, @LockMode='Exclusive',
+                    @LockOwner='Transaction', @LockTimeout=10000;
+                IF @result < 0 SELECT -1;
+                ELSE SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM dbo.visits v
+                    WHERE v.branch_id=@branch_id AND v.status='ACTIVE'
+                      AND (JSON_VALUE(v.registration_details, '$.BadgeNumber')=@badge
+                        OR (@contractor=1 AND v.visitor_id=@visitor_id
+                            AND (JSON_VALUE(v.registration_details, '$.VisitorTypeCode') IN ('CONTRATISTA','CONTRATISTA_PERMANENTE')
+                                OR JSON_VALUE(v.registration_details, '$.VisitorType') IN (N'Contratista',N'Contratista permanente'))))
+                ) THEN 0 ELSE 1 END;
+                """;
+            await using var guard = SqlExecution.Command(connection, transaction, check,
+                SqlExecution.Parameter("@lock_resource", SqlDbType.NVarChar, $"SeNaSaVisits.Badges.{visit.BranchId}", 255),
+                SqlExecution.Parameter("@branch_id", SqlDbType.BigInt, visit.BranchId),
+                SqlExecution.Parameter("@badge", SqlDbType.NVarChar, badge, 50),
+                SqlExecution.Parameter("@visitor_id", SqlDbType.BigInt, visit.VisitorId),
+                SqlExecution.Parameter("@contractor", SqlDbType.Bit, visit.RegistrationDetails.VisitorTypeCode is "CONTRATISTA" or "CONTRATISTA_PERMANENTE"));
+            var available = Convert.ToInt32(await guard.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
+            if (available < 0) throw new ApplicationConflictException("Badge assignment is busy. Retry the operation.");
+            if (available == 0) throw new ApplicationConflictException("The badge or contractor already has an active visit.");
+            await using var insert = SqlExecution.Command(connection, transaction, sql, parameters);
+            return Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<bool> SaveChangesAsync(
@@ -234,6 +277,8 @@ public sealed class SqlVisitRepository(
             RegisteredByUserId = reader.GetInt64(reader.GetOrdinal("registered_by_user_id")), RegisteredBy = registered,
             EntryAt = SqlExecution.UtcDateTime(reader, "entry_at"), ReasonId = reason.Id, Reason = reason,
             Destination = SqlExecution.NullableString(reader, "destination"), VisitedPerson = SqlExecution.NullableString(reader, "visited_person"), Notes = SqlExecution.NullableString(reader, "notes"),
+            RegistrationDetails = SqlExecution.NullableString(reader, "registration_details") is { } details
+                ? JsonSerializer.Deserialize<VisitRegistrationDetails>(details) : null,
             CreatedAt = SqlExecution.UtcDateTime(reader, "created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "updated_at")
         };
         var status = reader.GetString(reader.GetOrdinal("status"));

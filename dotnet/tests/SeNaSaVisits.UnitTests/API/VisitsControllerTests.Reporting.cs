@@ -10,6 +10,19 @@ public sealed partial class VisitsControllerTests
     private const string ReportPath = "/api/reports/visits";
 
     [Fact]
+    public async Task DashboardOperationsReturnBranchScopedActivityAndOccupancy()
+    {
+        using var factory = new VisitsApiFactory();
+        using var client = factory.AuthenticatedClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/dashboard/operations")).StatusCode);
+        factory.State.GrantRole("VIEW_DASHBOARD");
+        using var result = JsonDocument.Parse(await client.GetStringAsync("/api/dashboard/operations?branch_id=8"));
+        Assert.Equal(7, factory.State.Dashboard.LastQuery.Branch);
+        Assert.Equal("OVERDUE", result.RootElement.GetProperty("events")[0].GetProperty("kind").GetString());
+        Assert.Equal(2, result.RootElement.GetProperty("areas")[0].GetProperty("active_visits").GetInt32());
+    }
+
+    [Fact]
     public async Task DashboardPermissionDoesNotGrantAccessToReports()
     {
         using var factory = new VisitsApiFactory();
@@ -19,6 +32,25 @@ public sealed partial class VisitsControllerTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/dashboard/summary")).StatusCode);
         Assert.Equal(7, factory.State.Dashboard.LastQuery.Branch);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(ReportPath)).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnalyticsUsesReportPermissionsAndCurrentBranch()
+    {
+        using var factory = new VisitsApiFactory();
+        factory.State.GrantRole("VIEW_DASHBOARD");
+        using var client = factory.AuthenticatedClient();
+        const string route = ReportPath + "/analytics?month=";
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route + "2026-12")).StatusCode);
+        factory.State.GrantRole("VIEW_REPORTS");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.GetAsync(route + "2026-13")).StatusCode);
+        using var result = JsonDocument.Parse(await client.GetStringAsync(route + "2026-12&branch_id=8"));
+        Assert.Equal(7L, factory.State.Reports.LastScope);
+        Assert.Equal("2026-12", result.RootElement.GetProperty("months")[0].GetProperty("month").GetString());
+        factory.State.SetScope("VIEW_GLOBAL_REPORTS", PermissionScope.Global);
+        factory.State.Permissions.RoleGrants.Add("VIEW_GLOBAL_REPORTS");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(route + "2026-12")).StatusCode);
+        Assert.Null(factory.State.Reports.LastScope);
     }
 
     [Theory]
@@ -147,7 +179,7 @@ public sealed partial class VisitsControllerTests
     }
 
     [Fact]
-    public async Task ReportsReturn404ForUnknownReferencesAndDocumentAllSixRoutes()
+    public async Task ReportsReturn404ForUnknownReferencesAndDocumentAllDashboardAndReportRoutes()
     {
         using var factory = new VisitsApiFactory();
         factory.State.GrantRole("VIEW_REPORTS");
@@ -162,7 +194,7 @@ public sealed partial class VisitsControllerTests
         var paths = swagger.RootElement.GetProperty("paths").EnumerateObject()
             .Where(path => path.Name.StartsWith("/api/dashboard/", StringComparison.Ordinal) ||
                 path.Name.StartsWith("/api/reports/", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(6, paths.Length);
+        Assert.Equal(8, paths.Length);
         Assert.All(paths, path => Assert.Equal("get", Assert.Single(path.Value.EnumerateObject()).Name));
         var report = paths.Single(path => path.Name == ReportPath).Value.GetProperty("get");
         Assert.Equal(new[] { "branch_id", "date_from", "date_to", "page", "page_size", "reason_id", "registered_by_user_id", "search", "status", "visitor_id" },
@@ -184,6 +216,10 @@ public sealed partial class VisitsControllerTests
 
         public Task<IReadOnlyList<DistributionItem>> GetVisitsByReasonAsync(long? branchId, DateTime? dateFromUtc, DateTime? dateToUtc, CancellationToken cancellationToken) =>
             Record<IReadOnlyList<DistributionItem>>(branchId, dateFromUtc, dateToUtc, [new("PURPOSE", "Visit purpose", 3)]);
+
+        public Task<DashboardOperations> GetOperationsAsync(long? branchId, DateTime nowUtc, CancellationToken cancellationToken) =>
+            Record(branchId, nowUtc, null, new DashboardOperations([new(10, "OVERDUE", nowUtc.AddMinutes(-5), "Recepción")],
+                [new("Recepción", 2)]));
 
         private Task<T> Record<T>(long? branchId, DateTime? from, DateTime? to, T result)
         {
@@ -220,6 +256,12 @@ public sealed partial class VisitsControllerTests
             LastScope = scopedBranchId;
             LastGroup = groupBy;
             return Task.FromResult<IReadOnlyList<DistributionItem>>([new("test-code", "Test label", 3)]);
+        }
+
+        public Task<VisitReportAnalytics> AnalyticsAsync(DateOnly month, long? scopedBranchId, CancellationToken cancellationToken)
+        {
+            LastScope = scopedBranchId;
+            return Task.FromResult(new VisitReportAnalytics([new(month.ToString("yyyy-MM"), 2, 1, 10)], [], []));
         }
 
         public Task<bool> BranchExistsAndIsActiveAsync(long branchId, CancellationToken cancellationToken) => Task.FromResult(branchId is 7 or 8);

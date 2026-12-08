@@ -52,7 +52,17 @@ public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTran
         if (!string.IsNullOrWhiteSpace(criteria.Search))
         {
             parameters.Add(SqlExecution.Parameter("@pattern", SqlDbType.NVarChar, $"%{criteria.Search.Trim()}%", 102));
-            var columns = "v.first_name LIKE @pattern OR v.last_name LIKE @pattern OR v.identification_normalized LIKE @pattern OR v.company LIKE @pattern";
+            var document = VisitorIdentification.From(criteria.Search)?.NormalizedValue;
+            var columns = "v.first_name LIKE @pattern OR v.last_name LIKE @pattern OR v.identification_normalized LIKE @pattern OR v.identification_normalized = @document OR v.company LIKE @pattern";
+            parameters.Add(SqlExecution.Parameter("@document", SqlDbType.NVarChar, document, 100));
+            var digits = document?.Replace("-", "", StringComparison.Ordinal);
+            if (digits is { Length: 11 } && digits.All(character => character is >= '0' and <= '9'))
+            {
+                var formatted = $"{digits[..3]}-{digits[3..10]}-{digits[10..]}";
+                columns += " OR v.identification_normalized IN (@digits, @formatted_document)";
+                parameters.Add(SqlExecution.Parameter("@digits", SqlDbType.NVarChar, digits, 11));
+                parameters.Add(SqlExecution.Parameter("@formatted_document", SqlDbType.NVarChar, formatted, 13));
+            }
             if (criteria.IncludeContact) columns += " OR v.email LIKE @pattern OR v.phone LIKE @pattern";
             predicates.Add($"({columns})");
         }

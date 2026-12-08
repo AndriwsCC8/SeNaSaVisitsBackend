@@ -40,6 +40,12 @@ public sealed class VisitReportService(
             result.Select(item => new DistributionDto(item.Code, item.Label, item.Total)).ToArray());
     }
 
+    public async Task<VisitReportAnalytics> AnalyticsAsync(DateOnly month, CancellationToken cancellationToken)
+    {
+        var scope = await ResolveScope(null, cancellationToken).ConfigureAwait(false);
+        return await reports.AnalyticsAsync(month, scope.BranchId, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<(long? BranchId, bool IsGlobal)> ResolveScope(long? requestedBranch, CancellationToken cancellationToken)
     {
         if (await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_GLOBAL_REPORTS", null, cancellationToken).ConfigureAwait(false))
