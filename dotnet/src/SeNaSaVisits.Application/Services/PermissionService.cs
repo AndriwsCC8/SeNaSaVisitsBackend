@@ -19,6 +19,10 @@ public sealed class PermissionService(
             return false;
         }
 
+        if (permission.Code == "VIEW_GLOBAL_REPORTS" &&
+            !await permissions.HasActiveRoleAsync(userId, "SUPER_ADMIN", cancellationToken).ConfigureAwait(false))
+            return false;
+
         DateTime now = UtcDateTime.Normalize(clock.UtcNow);
         long? effectiveBranchId;
         switch (permission.Scope)

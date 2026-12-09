@@ -49,6 +49,7 @@ public sealed partial class VisitsControllerTests
         Assert.Equal("2026-12", result.RootElement.GetProperty("months")[0].GetProperty("month").GetString());
         factory.State.SetScope("VIEW_GLOBAL_REPORTS", PermissionScope.Global);
         factory.State.Permissions.RoleGrants.Add("VIEW_GLOBAL_REPORTS");
+        factory.State.Permissions.SuperAdministrator = true;
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(route + "2026-12")).StatusCode);
         Assert.Null(factory.State.Reports.LastScope);
     }
@@ -96,6 +97,7 @@ public sealed partial class VisitsControllerTests
 
         factory.State.SetScope("VIEW_GLOBAL_REPORTS", PermissionScope.Global);
         factory.State.Permissions.RoleGrants.Add("VIEW_GLOBAL_REPORTS");
+        factory.State.Permissions.SuperAdministrator = true;
         factory.State.AddDirectGrant("VIEW_GLOBAL_REPORTS", PermissionEffect.Deny, null);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(ReportPath)).StatusCode);
         factory.State.ClearDirectGrants();

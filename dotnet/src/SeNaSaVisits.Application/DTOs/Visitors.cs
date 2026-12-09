@@ -6,7 +6,8 @@ namespace SeNaSaVisits.Application.DTOs;
 public sealed record VisitorTypeDto(long Id, string Code, string Name);
 public sealed record VisitorDto(long Id, string? Identification, string FirstName, string LastName,
     string? Phone, string? Email, bool ContactMasked, string? Company, VisitorTypeDto? VisitorType,
-    bool IsActive, DateTime CreatedAt, DateTime UpdatedAt);
+    bool IsActive, DateTime CreatedAt, DateTime UpdatedAt,
+    long? BranchVisitCount = null, DateTime? LastBranchVisitAt = null);
 public sealed record VisitorSearchRequest(PageRequest Page, string? Search = null, bool? IsActive = null, long? VisitorTypeId = null);
 public sealed record VisitorCreateRequest(string FirstName, string LastName, string? Identification = null,
     string? Phone = null, string? Email = null, string? Company = null, long? VisitorTypeId = null);
@@ -24,7 +25,7 @@ internal static class VisitorDtoMapper
             canViewContact ? visitor.Email : MaskEmail(visitor.Email), !canViewContact,
             visitor.Company, visitor.VisitorType is null ? null : new VisitorTypeDto(
                 visitor.VisitorType.Id, visitor.VisitorType.Code, visitor.VisitorType.Name),
-            visitor.IsActive, visitor.CreatedAt, visitor.UpdatedAt);
+            visitor.IsActive, visitor.CreatedAt, visitor.UpdatedAt, visitor.BranchVisitCount, visitor.LastBranchVisitAt);
     }
 
     private static string? MaskIdentification(string? value)

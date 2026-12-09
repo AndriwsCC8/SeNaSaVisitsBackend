@@ -170,6 +170,9 @@ public sealed class AuthorizationAndBranchAccessTests
 
     private sealed class FakePermissionSource : IPermissionDataSource
     {
+        public Task<bool> HasActiveRoleAsync(long userId, string roleCode, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
         public bool? UserActive { get; set; }
         public bool RoleGrant { get; set; }
         public Dictionary<string, Permission> Permissions { get; } = new();

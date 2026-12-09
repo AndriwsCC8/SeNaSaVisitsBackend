@@ -25,10 +25,25 @@ public sealed class VisitorManagementService(
         var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_VISITORS", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var includeContact = await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_VISITOR_CONTACT", branch.BranchId, cancellationToken).ConfigureAwait(false);
+        var includeVisitSummary = await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_VISITS", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var result = await visitors.SearchAsync(new VisitorSearchCriteria(request.Search, request.IsActive,
-            request.VisitorTypeId, includeContact), request.Page.Page, request.Page.PageSize, cancellationToken).ConfigureAwait(false);
+            request.VisitorTypeId, includeContact, branch.BranchId, IncludeVisitSummary: includeVisitSummary), request.Page.Page, request.Page.PageSize, cancellationToken).ConfigureAwait(false);
         return new PageResult<VisitorDto>(result.Items.Select(item => VisitorDtoMapper.ToDto(item, includeContact)).ToArray(),
             result.Total, request.Page.Page, request.Page.PageSize);
+    }
+
+    public async Task<PageResult<VisitorDto>> LookupForVisitAsync(string? search, PageRequest page, CancellationToken cancellationToken,
+        long? assertedBranchId = null)
+    {
+        page.Validate();
+        InputValidators.RequiredText(search, "search", 100);
+        var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
+        await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_VISITORS", branch.BranchId, cancellationToken).ConfigureAwait(false);
+        await permissions.RequirePermissionAsync(currentUser.UserId, "CREATE_VISIT", branch.BranchId, cancellationToken).ConfigureAwait(false);
+        var result = await visitors.SearchAsync(new VisitorSearchCriteria(search, true, null, false, branch.BranchId,
+            AllowExactDocumentLookup: true), page.Page, page.PageSize, cancellationToken).ConfigureAwait(false);
+        return new PageResult<VisitorDto>(result.Items.Select(item => VisitorDtoMapper.ToDto(item, false)).ToArray(),
+            result.Total, page.Page, page.PageSize);
     }
 
     public async Task<VisitorDto> GetAsync(long visitorId, CancellationToken cancellationToken, long? assertedBranchId = null)
@@ -36,7 +51,7 @@ public sealed class VisitorManagementService(
         var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "VIEW_VISITORS", branch.BranchId, cancellationToken).ConfigureAwait(false);
         var canViewContact = await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_VISITOR_CONTACT", branch.BranchId, cancellationToken).ConfigureAwait(false);
-        var visitor = await GetVisitor(visitorId, cancellationToken).ConfigureAwait(false);
+        var visitor = await GetBranchVisitor(visitorId, branch.BranchId, cancellationToken).ConfigureAwait(false);
         return VisitorDtoMapper.ToDto(visitor, canViewContact);
     }
 
@@ -59,6 +74,7 @@ public sealed class VisitorManagementService(
             Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
             Email = InputValidators.ValidateEmail(request.Email),
             Company = string.IsNullOrWhiteSpace(request.Company) ? null : request.Company.Trim(),
+            CreatedBranchId = branch.BranchId,
             VisitorTypeId = request.VisitorTypeId,
             IsActive = true,
             CreatedAt = Now(),
@@ -67,7 +83,7 @@ public sealed class VisitorManagementService(
         await transactions.ExecuteAsync(async ct =>
         {
             await visitors.AddAsync(visitor, ct).ConfigureAwait(false);
-            await audit.RecordAsync(currentUser.UserId, "CREATE_VISITOR", "Visitor", visitor.Id,
+            await audit.RecordAsync(currentUser.UserId, "CREATE_VISITOR", "Visitor", visitor.Id, branch.BranchId,
                 newValues: new Dictionary<string, object?>
                 {
                     ["visitor_id"] = visitor.Id, ["first_name"] = visitor.FirstName,
@@ -84,7 +100,7 @@ public sealed class VisitorManagementService(
     {
         var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISITOR", branch.BranchId, cancellationToken).ConfigureAwait(false);
-        var visitor = await GetVisitor(visitorId, cancellationToken).ConfigureAwait(false);
+        var visitor = await GetBranchVisitor(visitorId, branch.BranchId, cancellationToken).ConfigureAwait(false);
         var oldValues = new Dictionary<string, object?>();
         var newValues = new Dictionary<string, object?>();
 
@@ -155,7 +171,7 @@ public sealed class VisitorManagementService(
     {
         var branch = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
         await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISITOR", branch.BranchId, cancellationToken).ConfigureAwait(false);
-        var visitor = await GetVisitor(visitorId, cancellationToken).ConfigureAwait(false);
+        var visitor = await GetBranchVisitor(visitorId, branch.BranchId, cancellationToken).ConfigureAwait(false);
         visitor.IsActive = active;
         visitor.UpdatedAt = Now();
         await transactions.ExecuteAsync(async ct =>
@@ -169,6 +185,13 @@ public sealed class VisitorManagementService(
         }, cancellationToken).ConfigureAwait(false);
         var canViewContact = await permissions.HasPermissionAsync(currentUser.UserId, "VIEW_VISITOR_CONTACT", branch.BranchId, cancellationToken).ConfigureAwait(false);
         return VisitorDtoMapper.ToDto(await GetVisitor(visitorId, cancellationToken).ConfigureAwait(false), canViewContact);
+    }
+
+    private async Task<Visitor> GetBranchVisitor(long id, long branchId, CancellationToken cancellationToken)
+    {
+        var result = await visitors.SearchAsync(new VisitorSearchCriteria(null, null, null, false, branchId, id),
+            1, 1, cancellationToken).ConfigureAwait(false);
+        return result.Items.SingleOrDefault() ?? throw new ApplicationNotFoundException("The requested visitor does not exist.");
     }
 
     private async Task<Visitor> GetVisitor(long id, CancellationToken cancellationToken) =>
@@ -190,11 +213,13 @@ public sealed class VisitorManagementService(
 
     private static void ValidateCreate(VisitorCreateRequest request)
     {
-        InputValidators.RequiredText(request.FirstName, "first_name", 100);
-        InputValidators.RequiredText(request.LastName, "last_name", 100);
+        InputValidators.RequiredText(request.FirstName, "first_name", 20);
+        InputValidators.RequiredText(request.LastName, "last_name", 20);
         InputValidators.MaxLength(request.Identification, 50, "identification");
         InputValidators.RequiredText(request.Identification, "identification", 50);
         InputValidators.MaxLength(request.Phone, 30, "phone");
+        if (!string.IsNullOrWhiteSpace(request.Phone))
+            InputValidators.ValidatePhone(request.Phone);
         InputValidators.MaxLength(request.Email, 254, "email");
         InputValidators.MaxLength(request.Company, 200, "company");
         _ = InputValidators.ValidateEmail(request.Email);

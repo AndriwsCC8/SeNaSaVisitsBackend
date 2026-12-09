@@ -11,7 +11,7 @@ namespace SeNaSaVisits.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/visitors")]
-public sealed class VisitorsController(VisitorManagementService visitors) : ControllerBase
+public sealed class VisitorsController(VisitorManagementService visitors, ICurrentUser currentUser, IUserRepository users) : ControllerBase
 {
     [FromQuery(Name = "branch_id")]
     public long? AssertedBranchId { get; set; }
@@ -31,6 +31,12 @@ public sealed class VisitorsController(VisitorManagementService visitors) : Cont
         return Ok(result);
     }
 
+    [HttpGet("lookup")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public Task<PageResult<VisitorDto>> Lookup([FromQuery] string? search, [FromQuery] int page = 1,
+        [FromQuery(Name = "page_size")] int pageSize = 20, CancellationToken cancellationToken = default) =>
+        visitors.LookupForVisitAsync(search, new PageRequest(page, pageSize), cancellationToken, AssertedBranchId);
+
     [HttpGet("{visitor_id}")]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<VisitorDto>> Get([FromRoute(Name = "visitor_id")] long visitorId, CancellationToken cancellationToken) =>
@@ -46,18 +52,35 @@ public sealed class VisitorsController(VisitorManagementService visitors) : Cont
 
     [HttpPatch("{visitor_id}")]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<VisitorDto>> Update([FromRoute(Name = "visitor_id")] long visitorId, VisitorUpdateHttpRequest request, CancellationToken cancellationToken) =>
-        Ok(await visitors.UpdateAsync(visitorId, request.ToApplicationRequest(), AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
+    public async Task<ActionResult<VisitorDto>> Update([FromRoute(Name = "visitor_id")] long visitorId, VisitorUpdateHttpRequest request, CancellationToken cancellationToken)
+    {
+        await RequireAdministratorAsync(cancellationToken).ConfigureAwait(false);
+        return Ok(await visitors.UpdateAsync(visitorId, request.ToApplicationRequest(), AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
+    }
 
     [HttpPost("{visitor_id}/activate")]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<VisitorDto>> Activate([FromRoute(Name = "visitor_id")] long visitorId, CancellationToken cancellationToken) =>
-        Ok(await visitors.SetActiveAsync(visitorId, true, AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
+    public async Task<ActionResult<VisitorDto>> Activate([FromRoute(Name = "visitor_id")] long visitorId, CancellationToken cancellationToken)
+    {
+        await RequireAdministratorAsync(cancellationToken).ConfigureAwait(false);
+        return Ok(await visitors.SetActiveAsync(visitorId, true, AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
+    }
 
     [HttpPost("{visitor_id}/deactivate")]
     [ProducesResponseType(typeof(VisitorDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<VisitorDto>> Deactivate([FromRoute(Name = "visitor_id")] long visitorId, CancellationToken cancellationToken) =>
-        Ok(await visitors.SetActiveAsync(visitorId, false, AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
+    public async Task<ActionResult<VisitorDto>> Deactivate([FromRoute(Name = "visitor_id")] long visitorId, CancellationToken cancellationToken)
+    {
+        await RequireAdministratorAsync(cancellationToken).ConfigureAwait(false);
+        return Ok(await visitors.SetActiveAsync(visitorId, false, AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
+    }
+
+    private async Task RequireAdministratorAsync(CancellationToken cancellationToken)
+    {
+        var user = await users.GetByIdAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);
+        if (user is not { IsActive: true } || !user.UserRoles.Any(assignment => assignment.IsActive &&
+            assignment.Role is { IsActive: true, Code: "ADMIN" or "SUPER_ADMIN" }))
+            throw new ApplicationForbiddenException("Visitor changes require an administrative role.");
+    }
 
     private AuditContext AuditContextFromRequest() => new(
         HttpContext.Connection.RemoteIpAddress?.ToString(),

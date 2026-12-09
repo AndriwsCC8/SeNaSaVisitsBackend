@@ -14,7 +14,7 @@ public sealed record UserCreateRequest(string Username, string? Email, string Fi
     string? EmployeeCode, string Password, string? RoleCode = null, long? BranchId = null, DateTime? AssignmentValidFrom = null);
 public sealed record UserUpdateRequest(FieldUpdate<string?> Email, FieldUpdate<string?> FirstName,
     FieldUpdate<string?> LastName, FieldUpdate<string?> EmployeeCode, FieldUpdate<string?> RoleCode,
-    FieldUpdate<string?> Password = default);
+    FieldUpdate<string?> Password = default, FieldUpdate<string?> Username = default);
 public sealed record UserAssignmentRequest(long BranchId, DateTime? ValidFrom = null, DateTime? ValidUntil = null, string? Reason = null);
 public sealed record UserTransferRequest(long NewBranchId, DateTime? EffectiveAt = null, string? Reason = null);
 

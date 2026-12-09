@@ -81,7 +81,7 @@ public sealed class CatalogService(
             .ToLookup(permission => permission.RoleId);
         return items.Select(item => new RoleCatalogDto(item.Id, item.Code, item.Name, grants[item.Id]
             .Select(permission => new RoleCatalogPermissionDto(permission.Code, permission.Name, permission.Scope,
-                permission.Granted && (permission.Code != "VIEW_AUDIT_LOGS" || item.Code == "SUPER_ADMIN")))
+                permission.Granted && (permission.Code is not ("VIEW_AUDIT_LOGS" or "VIEW_GLOBAL_REPORTS") || item.Code == "SUPER_ADMIN")))
             .ToArray())).ToArray();
     }
 

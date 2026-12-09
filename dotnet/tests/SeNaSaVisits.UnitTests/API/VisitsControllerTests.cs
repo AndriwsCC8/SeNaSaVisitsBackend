@@ -52,7 +52,7 @@ public sealed partial class VisitsControllerTests
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>() is not null)
             .ToArray();
-        Assert.Equal(46, endpoints.Length);
+        Assert.Equal(48, endpoints.Length);
         Assert.Equal(6, endpoints.Count(endpoint => endpoint.RoutePattern.RawText?.StartsWith("api/visits", StringComparison.Ordinal) == true));
 
         var swagger = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
@@ -227,7 +227,7 @@ public sealed partial class VisitsControllerTests
         factory.State.References.ReasonActive = false;
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsync("/api/visits", Json("{\"visitor_id\":33,\"reason_id\":44}") )).StatusCode);
         Assert.Empty(factory.State.Visits.AddedVisits);
-        Assert.Empty(factory.State.Audit.Items);
+        Assert.Equal("BLOCKED_VISITOR_ENTRY", Assert.Single(factory.State.Audit.Items).Action);
     }
 
     [Fact]
@@ -539,6 +539,10 @@ public sealed partial class VisitsControllerTests
     {
         private readonly Dictionary<string, Permission> permissions = new(StringComparer.Ordinal);
         public HashSet<string> RoleGrants { get; } = [];
+        public bool SuperAdministrator { get; set; }
+
+        public Task<bool> HasActiveRoleAsync(long userId, string roleCode, CancellationToken cancellationToken) =>
+            Task.FromResult(SuperAdministrator && roleCode == "SUPER_ADMIN");
         public List<UserPermission> DirectGrants { get; } = [];
         public bool UserActive { get; set; } = true;
 

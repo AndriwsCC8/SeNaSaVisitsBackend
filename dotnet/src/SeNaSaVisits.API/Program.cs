@@ -40,6 +40,8 @@ builder.Services.AddScoped<BranchConfigurationService>();
 builder.Services.AddScoped<IBranchConfigurationStore, SqlBranchConfigurationStore>();
 builder.Services.AddHostedService<SeNaSaVisits.API.AutomaticCheckoutWorker>();
 builder.Services.AddScoped<AuditQueryService>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<INotificationFeed, SqlNotificationFeed>();
 builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<BranchAccessService>();
 builder.Services.AddScoped<PermissionService>();

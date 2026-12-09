@@ -31,7 +31,7 @@ public sealed class VisitorsControllerTests
     private static readonly DateTime Now = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void ExposesExactlyTheSixPythonVisitorRoutesAndRequiresAuthentication()
+    public void VisitorRoutesRequireAuthentication()
     {
         Assert.NotNull(typeof(VisitorsController).GetCustomAttributes(typeof(AuthorizeAttribute), true).SingleOrDefault());
         var routes = typeof(VisitorsController).GetMethods()
@@ -40,7 +40,7 @@ public sealed class VisitorsControllerTests
             .OrderBy(route => route).ToArray();
         Assert.Equal(
         [
-            "GET ", "GET {visitor_id}", "PATCH {visitor_id}", "POST ",
+            "GET ", "GET {visitor_id}", "GET lookup", "PATCH {visitor_id}", "POST ",
             "POST {visitor_id}/activate", "POST {visitor_id}/deactivate"
         ], routes);
     }
@@ -62,6 +62,43 @@ public sealed class VisitorsControllerTests
         Assert.DoesNotContain("visitor@example.test", body);
         Assert.False(factory.State.Visitors.LastCriteria!.IncludeContact);
         Assert.Equal(20, factory.State.Visitors.LastPageSize);
+    }
+
+    [Fact]
+    public async Task OutsideBranchRecordsAreHiddenOutsideVisitLookup()
+    {
+        using var factory = new VisitorsApiFactory();
+        factory.State.Grant("VIEW_VISITORS", "UPDATE_VISITOR");
+        factory.State.Visitors.OutsideBranch = true;
+        using var client = factory.AuthenticatedClient();
+        using var list = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/visitors"));
+        Assert.Equal(0, list.RootElement.GetProperty("total").GetInt32());
+        Assert.Equal(3L, factory.State.Visitors.LastCriteria!.BranchId);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/visitors/9")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/visitors/9/deactivate", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/visitors/lookup?search=AB-123")).StatusCode);
+        factory.State.Grant("CREATE_VISIT");
+        var lookup = await client.GetStringAsync("/api/visitors/lookup?search=AB-123");
+        Assert.Contains("contact_masked", lookup);
+        Assert.True(factory.State.Visitors.LastCriteria!.AllowExactDocumentLookup);
+        Assert.False(factory.State.Visitors.LastCriteria.IncludeContact);
+    }
+
+    [Fact]
+    public async Task ReceptionistCannotEditOrChangeVisitorStatusEvenWithUpdatePermission()
+    {
+        using var factory = new VisitorsApiFactory();
+        factory.State.Users.RoleCode = "RECEPTIONIST";
+        factory.State.Grant("UPDATE_VISITOR");
+        using var client = factory.AuthenticatedClient();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/api/visitors/9/deactivate", null)).StatusCode);
+        using var patch = new HttpRequestMessage(HttpMethod.Patch, "/api/visitors/9")
+        {
+            Content = new StringContent("""{"first_name":"Edited"}""", Encoding.UTF8, "application/json")
+        };
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(patch)).StatusCode);
+        Assert.Null(factory.State.Audit.Last);
     }
 
     [Fact]
@@ -335,6 +372,7 @@ public sealed class VisitorsControllerTests
         public Visitor? LastAdded { get; private set; }
         public string? ExistingNormalized { get; set; }
         public int AddCount { get; private set; }
+        public bool OutsideBranch { get; set; }
         public bool Missing { get; set; }
         public VisitorSearchCriteria? LastCriteria { get; private set; }
         public int LastPageSize { get; private set; }
@@ -342,6 +380,9 @@ public sealed class VisitorsControllerTests
         public Task<(IReadOnlyList<Visitor> Items, int Total)> SearchAsync(VisitorSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken)
         {
             LastCriteria = criteria; LastPageSize = pageSize;
+            if (Missing || (criteria.VisitorId is not null && criteria.VisitorId != Current.Id) ||
+                (OutsideBranch && !criteria.AllowExactDocumentLookup))
+                return Task.FromResult(((IReadOnlyList<Visitor>)[], 0));
             return Task.FromResult(((IReadOnlyList<Visitor>)[Current], 1));
         }
         public Task<bool> IdentificationExistsAsync(string normalizedIdentification, long? excludingVisitorId, CancellationToken cancellationToken) => Task.FromResult(ExistingNormalized == normalizedIdentification);
@@ -371,7 +412,15 @@ public sealed class VisitorsControllerTests
     {
         public Task LockAdministrationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         private readonly User user = new() { Id = 77, Username = "actor", FirstName = "A", LastName = "B", PasswordHash = "unused", IsActive = true, CreatedAt = Now, UpdatedAt = Now };
-        public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken) => Task.FromResult<User?>(userId == user.Id ? user : null);
+        public string RoleCode { get; set; } = "ADMIN";
+
+        public Task<User?> GetByIdAsync(long userId, CancellationToken cancellationToken)
+        {
+            if (userId != user.Id) return Task.FromResult<User?>(null);
+            user.UserRoles.Clear();
+            user.UserRoles.Add(new UserRole { Role = new Role { Code = RoleCode, Name = RoleCode } });
+            return Task.FromResult<User?>(user);
+        }
         public Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(UserSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> UsernameExistsAsync(string username, long? excludingUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> EmailExistsAsync(string email, long? excludingUserId, CancellationToken cancellationToken) => throw new NotSupportedException();

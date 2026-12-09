@@ -26,6 +26,7 @@ public sealed partial class VisitsControllerTests
             GET /api/dashboard/visits-by-status|date_from,date_to
             GET /api/health|
             GET /api/health/db|
+            GET /api/notifications|
             GET /api/reports/visits|branch_id,date_from,date_to,page,page_size,reason_id,registered_by_user_id,search,status,visitor_id
             GET /api/reports/visits/analytics|month
             GET /api/reports/visits/summary|branch_id,date_from,date_to,group_by,reason_id,registered_by_user_id,search,status,visitor_id
@@ -44,6 +45,7 @@ public sealed partial class VisitsControllerTests
             GET /api/visitor-types|include_inactive
             GET /api/visitors|branch_id,is_active,page,page_size,search,visitor_type_id
             POST /api/visitors|branch_id
+            GET /api/visitors/lookup|branch_id,page,page_size,search
             GET /api/visitors/{visitor_id}|branch_id,visitor_id
             PATCH /api/visitors/{visitor_id}|branch_id,visitor_id
             POST /api/visitors/{visitor_id}/activate|branch_id,visitor_id

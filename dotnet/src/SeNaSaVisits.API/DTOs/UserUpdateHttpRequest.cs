@@ -8,6 +8,9 @@ namespace SeNaSaVisits.API.DTOs;
 /// <summary>Python-compatible flat PATCH body; a missing JSON member remains distinguishable from explicit null.</summary>
 public sealed class UserUpdateHttpRequest
 {
+    [JsonPropertyName("username")]
+    public JsonElement Username { get; init; }
+
     [JsonPropertyName("email")]
     public JsonElement Email { get; init; }
 
@@ -32,7 +35,8 @@ public sealed class UserUpdateHttpRequest
         ReadString(LastName, "last_name", minLength: 1, maxLength: 100),
         ReadString(EmployeeCode, "employee_code", maxLength: 50),
         ReadString(RoleCode, "role_code", maxLength: 50),
-        ReadString(Password, "password", minLength: 8, maxLength: 256));
+        ReadString(Password, "password", minLength: 8, maxLength: 256),
+        ReadString(Username, "username", minLength: 1, maxLength: 80));
 
     private static FieldUpdate<string?> ReadString(JsonElement element, string field, int minLength = 0, int maxLength = int.MaxValue)
     {

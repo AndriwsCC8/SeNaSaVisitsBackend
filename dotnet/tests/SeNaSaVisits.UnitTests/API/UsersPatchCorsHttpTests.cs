@@ -27,6 +27,22 @@ public sealed class UsersPatchCorsHttpTests
     private const string AllowedOrigin = "http://localhost:5173";
 
     [Fact]
+    public async Task PatchUsernameTrimsAndRejectsDuplicatesAndEmptyValues()
+    {
+        using var factory = new UsersApiFactory([AllowedOrigin]);
+        using var client = factory.CreateAuthenticatedClient();
+        Assert.Equal(HttpStatusCode.Conflict, (await Patch(client, """{"username":"office-admin"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Patch(client, """{"username":"   "}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Patch(client, """{"username":null}""")).StatusCode);
+        Assert.Equal(0, factory.State.Users.SaveCount);
+
+        using var response = await Patch(client, """{"username":" renamed-user "}""");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("renamed-user", factory.State.User.Username);
+        Assert.Contains("renamed-user", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task PatchPasswordStoresOnlyHashAndRejectsResetOfSuperadministratorByOrdinaryAdmin()
     {
         using var factory = new UsersApiFactory([AllowedOrigin]);
@@ -389,7 +405,9 @@ public sealed class UsersPatchCorsHttpTests
                 ? ([user, new User { Id = 42, Username = "peer", FirstName = "Peer", LastName = "Admin", PasswordHash = "test" }], 2)
                 : ([user], 1));
         }
-        public Task<bool> UsernameExistsAsync(string username, long? excludingUserId, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> UsernameExistsAsync(string username, long? excludingUserId, CancellationToken cancellationToken) =>
+            Task.FromResult(new[] { user, actor }.Any(item => item.Id != excludingUserId &&
+                string.Equals(item.Username, username, StringComparison.OrdinalIgnoreCase)));
         public Task<bool> EmailExistsAsync(string email, long? excludingUserId, CancellationToken cancellationToken) => Task.FromResult(user.Email == email && user.Id != excludingUserId);
         public Task<bool> EmployeeCodeExistsAsync(string employeeCode, long? excludingUserId, CancellationToken cancellationToken) => Task.FromResult(user.EmployeeCode == employeeCode && user.Id != excludingUserId);
         public Task AddAsync(User user, CancellationToken cancellationToken) => throw new NotSupportedException();

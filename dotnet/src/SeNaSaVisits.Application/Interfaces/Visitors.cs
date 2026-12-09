@@ -2,7 +2,7 @@ using SeNaSaVisits.Domain.Entities;
 
 namespace SeNaSaVisits.Application.Interfaces;
 
-public sealed record VisitorSearchCriteria(string? Search, bool? IsActive, long? VisitorTypeId, bool IncludeContact);
+public sealed record VisitorSearchCriteria(string? Search, bool? IsActive, long? VisitorTypeId, bool IncludeContact, long? BranchId = null, long? VisitorId = null, bool AllowExactDocumentLookup = false, bool IncludeVisitSummary = false);
 
 public interface IVisitorRepository
 {

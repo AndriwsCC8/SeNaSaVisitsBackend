@@ -20,6 +20,12 @@ public sealed class Visitor : TimestampedEntity
 
     public string? Company { get; set; }
 
+    public long? BranchVisitCount { get; init; }
+
+    public DateTime? LastBranchVisitAt { get; init; }
+
+    public long? CreatedBranchId { get; init; }
+
     public long? VisitorTypeId { get; set; }
 
     public bool IsActive { get; set; } = true;

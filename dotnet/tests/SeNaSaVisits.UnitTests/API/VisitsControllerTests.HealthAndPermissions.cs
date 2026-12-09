@@ -60,6 +60,11 @@ public sealed partial class VisitsControllerTests
         factory.State.SetScope("VIEW_GLOBAL_REPORTS", PermissionScope.Global);
         factory.State.Permissions.RoleGrants.Add("VIEW_GLOBAL_REPORTS");
         using var client = factory.AuthenticatedClient();
+        Assert.False(await CheckPermission(client, "VIEW_GLOBAL_REPORTS"));
+        factory.State.AddDirectGrant("VIEW_GLOBAL_REPORTS", PermissionEffect.Allow, null);
+        Assert.False(await CheckPermission(client, "VIEW_GLOBAL_REPORTS"));
+        factory.State.ClearDirectGrants();
+        factory.State.Permissions.SuperAdministrator = true;
         Assert.True(await CheckPermission(client, "VIEW_GLOBAL_REPORTS"));
         Assert.False(await CheckPermission(client, "VIEW_GLOBAL_REPORTS", "?branch_id=7"));
         Assert.False(await CheckPermission(client, "VIEW_VISITS"));

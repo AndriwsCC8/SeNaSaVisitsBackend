@@ -31,7 +31,7 @@ public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTran
 {
     private const string Select = """
         SELECT v.id, v.identification, v.identification_normalized, v.first_name, v.last_name,
-               v.phone, v.email, v.company, v.visitor_type_id, v.is_active, v.created_at, v.updated_at,
+               v.phone, v.email, v.company, v.visitor_type_id, v.created_branch_id, v.is_active, v.created_at, v.updated_at,
                t.id AS type_id, t.code AS type_code, t.name AS type_name, t.description AS type_description,
                t.is_active AS type_is_active, t.created_at AS type_created_at, t.updated_at AS type_updated_at
         FROM visitors v LEFT JOIN visitor_types t ON t.id = v.visitor_type_id
@@ -47,28 +47,55 @@ public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTran
     {
         var predicates = new List<string>();
         var parameters = new List<SqlParameter>();
+        if (criteria.VisitorId is not null)
+        {
+            predicates.Add("v.id=@visitor_id");
+            parameters.Add(SqlExecution.Parameter("@visitor_id", SqlDbType.BigInt, criteria.VisitorId));
+        }
+        const string branchPredicate = """
+            (v.created_branch_id=@branch_id OR EXISTS (
+                SELECT 1 FROM dbo.visits history WHERE history.visitor_id=v.id AND history.branch_id=@branch_id))
+            """;
+        if (criteria.BranchId is not null)
+        {
+            parameters.Add(SqlExecution.Parameter("@branch_id", SqlDbType.BigInt, criteria.BranchId));
+            if (!criteria.AllowExactDocumentLookup) predicates.Add(branchPredicate);
+        }
         if (criteria.IsActive is not null) { predicates.Add("v.is_active = @is_active"); parameters.Add(SqlExecution.Parameter("@is_active", SqlDbType.Bit, criteria.IsActive)); }
         if (criteria.VisitorTypeId is not null) { predicates.Add("v.visitor_type_id = @visitor_type_id"); parameters.Add(SqlExecution.Parameter("@visitor_type_id", SqlDbType.BigInt, criteria.VisitorTypeId)); }
         if (!string.IsNullOrWhiteSpace(criteria.Search))
         {
             parameters.Add(SqlExecution.Parameter("@pattern", SqlDbType.NVarChar, $"%{criteria.Search.Trim()}%", 102));
             var document = VisitorIdentification.From(criteria.Search)?.NormalizedValue;
+            var exactDocument = "v.identification_normalized = @document";
             var columns = "v.first_name LIKE @pattern OR v.last_name LIKE @pattern OR v.identification_normalized LIKE @pattern OR v.identification_normalized = @document OR v.company LIKE @pattern";
             parameters.Add(SqlExecution.Parameter("@document", SqlDbType.NVarChar, document, 100));
             var digits = document?.Replace("-", "", StringComparison.Ordinal);
             if (digits is { Length: 11 } && digits.All(character => character is >= '0' and <= '9'))
             {
                 var formatted = $"{digits[..3]}-{digits[3..10]}-{digits[10..]}";
-                columns += " OR v.identification_normalized IN (@digits, @formatted_document)";
+                exactDocument = "v.identification_normalized IN (@digits, @formatted_document)";
                 parameters.Add(SqlExecution.Parameter("@digits", SqlDbType.NVarChar, digits, 11));
                 parameters.Add(SqlExecution.Parameter("@formatted_document", SqlDbType.NVarChar, formatted, 13));
             }
             if (criteria.IncludeContact) columns += " OR v.email LIKE @pattern OR v.phone LIKE @pattern";
-            predicates.Add($"({columns})");
+            predicates.Add(criteria.AllowExactDocumentLookup && criteria.BranchId is not null
+                ? $"(({branchPredicate} AND ({columns} OR {exactDocument})) OR {exactDocument})"
+                : $"({columns} OR {exactDocument})");
         }
         var where = predicates.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", predicates);
         var countSql = $"SELECT COUNT_BIG(1) FROM visitors v{where};";
-        var listSql = $"{Select}{where} ORDER BY v.id OFFSET @offset ROWS FETCH NEXT @page_size ROWS ONLY;";
+        var pageSql = $"{Select}{where} ORDER BY v.id OFFSET @offset ROWS FETCH NEXT @page_size ROWS ONLY";
+        var listSql = criteria.IncludeVisitSummary ? $"""
+            WITH visitor_page AS ({pageSql})
+            SELECT p.*, summary.branch_visit_count, summary.last_branch_visit_at
+            FROM visitor_page p
+            CROSS APPLY (
+                SELECT COUNT_BIG(*) AS branch_visit_count, MAX(v.entry_at) AS last_branch_visit_at
+                FROM dbo.visits v WHERE v.visitor_id=p.id AND v.branch_id=@branch_id
+            ) summary
+            ORDER BY p.id;
+            """ : pageSql + ";";
         parameters.Add(SqlExecution.Parameter("@offset", SqlDbType.Int, Math.Max(0, page - 1) * pageSize));
         parameters.Add(SqlExecution.Parameter("@page_size", SqlDbType.Int, pageSize));
         return await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
@@ -79,7 +106,7 @@ public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTran
             await using var command = SqlExecution.Command(connection, transaction, listSql, SqlExecution.CloneParameters(parameters));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             var items = new List<Visitor>();
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) items.Add(Map(reader));
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) items.Add(Map(reader, criteria.IncludeVisitSummary));
             return ((IReadOnlyList<Visitor>)items, total);
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -97,7 +124,7 @@ public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTran
 
     public async Task AddAsync(Visitor visitor, CancellationToken cancellationToken)
     {
-        const string sql = "INSERT INTO visitors (identification,identification_normalized,first_name,last_name,phone,email,company,visitor_type_id,is_active,created_at,updated_at) OUTPUT INSERTED.id VALUES (@identification,@normalized,@first_name,@last_name,@phone,@email,@company,@type_id,@active,@created_at,@updated_at);";
+        const string sql = "INSERT INTO visitors (identification,identification_normalized,first_name,last_name,phone,email,company,visitor_type_id,created_branch_id,is_active,created_at,updated_at) OUTPUT INSERTED.id VALUES (@identification,@normalized,@first_name,@last_name,@phone,@email,@company,@type_id,@created_branch_id,@active,@created_at,@updated_at);";
         visitor.Id = await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
         {
             await using var command = SqlExecution.Command(connection, transaction, sql, Parameters(visitor));
@@ -129,11 +156,12 @@ public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTran
         SqlExecution.Parameter("@normalized", SqlDbType.NVarChar, visitor.IdentificationNormalized, 50), SqlExecution.Parameter("@first_name", SqlDbType.NVarChar, visitor.FirstName, 100),
         SqlExecution.Parameter("@last_name", SqlDbType.NVarChar, visitor.LastName, 100), SqlExecution.Parameter("@phone", SqlDbType.NVarChar, visitor.Phone, 30),
         SqlExecution.Parameter("@email", SqlDbType.NVarChar, visitor.Email, 254), SqlExecution.Parameter("@company", SqlDbType.NVarChar, visitor.Company, 200),
+        SqlExecution.Parameter("@created_branch_id", SqlDbType.BigInt, visitor.CreatedBranchId),
         SqlExecution.Parameter("@type_id", SqlDbType.BigInt, visitor.VisitorTypeId), SqlExecution.Parameter("@active", SqlDbType.Bit, visitor.IsActive),
         SqlExecution.Parameter("@created_at", SqlDbType.DateTime2, visitor.CreatedAt), SqlExecution.Parameter("@updated_at", SqlDbType.DateTime2, visitor.UpdatedAt)
     ];
 
-    private static Visitor Map(SqlDataReader reader)
+    private static Visitor Map(SqlDataReader reader, bool includeVisitSummary = false)
     {
         var raw = SqlExecution.NullableString(reader, "identification");
         var visitor = new Visitor
@@ -141,6 +169,9 @@ public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTran
             Id = reader.GetInt64(reader.GetOrdinal("id")), Identification = raw is null ? null : VisitorIdentification.From(raw),
             FirstName = reader.GetString(reader.GetOrdinal("first_name")), LastName = reader.GetString(reader.GetOrdinal("last_name")),
             Phone = SqlExecution.NullableString(reader, "phone"), Email = SqlExecution.NullableString(reader, "email"), Company = SqlExecution.NullableString(reader, "company"),
+            CreatedBranchId = SqlExecution.NullableInt64(reader, "created_branch_id"),
+            BranchVisitCount = includeVisitSummary ? SqlExecution.NullableInt64(reader, "branch_visit_count") : null,
+            LastBranchVisitAt = includeVisitSummary ? SqlExecution.NullableUtcDateTime(reader, "last_branch_visit_at") : null,
             VisitorTypeId = SqlExecution.NullableInt64(reader, "visitor_type_id"), IsActive = reader.GetBoolean(reader.GetOrdinal("is_active")),
             CreatedAt = SqlExecution.UtcDateTime(reader, "created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "updated_at")
         };

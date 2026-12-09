@@ -123,7 +123,7 @@ public sealed class SqlUserRepository(ISqlConnectionFactory factory, ISqlTransac
 
     public async Task SaveChangesAsync(User user, CancellationToken cancellationToken)
     {
-        const string sql = "UPDATE users SET email=@email,first_name=@first_name,last_name=@last_name,employee_code=@employee_code,password_hash=@password_hash,is_active=@is_active,deactivated_at=@deactivated_at,updated_at=@updated_at,deleted_at=@deleted_at WHERE id=@id AND deleted_at IS NULL;";
+        const string sql = "UPDATE users SET username=@username,email=@email,first_name=@first_name,last_name=@last_name,employee_code=@employee_code,password_hash=@password_hash,is_active=@is_active,deactivated_at=@deactivated_at,updated_at=@updated_at,deleted_at=@deleted_at WHERE id=@id AND deleted_at IS NULL;";
         var parameters = Parameters(user, true).Append(SqlExecution.Parameter("@deleted_at", SqlDbType.DateTime2, user.DeletedAt)).ToArray();
         if (await ExecuteAsync(sql, parameters, cancellationToken).ConfigureAwait(false) == 0)
             throw new ApplicationNotFoundException("The requested user does not exist.");

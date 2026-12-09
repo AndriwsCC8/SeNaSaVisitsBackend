@@ -59,6 +59,7 @@ public sealed class UserManagementService(
 
         return await transactions.ExecuteAsync(async ct =>
         {
+            await users.LockAdministrationAsync(ct).ConfigureAwait(false);
             if (await users.UsernameExistsAsync(user.Username, null, ct).ConfigureAwait(false) ||
                 (user.Email is not null && await users.EmailExistsAsync(user.Email, null, ct).ConfigureAwait(false)) ||
                 (user.EmployeeCode is not null && await users.EmployeeCodeExistsAsync(user.EmployeeCode, null, ct).ConfigureAwait(false)))
@@ -91,6 +92,18 @@ public sealed class UserManagementService(
             var actorIsSuperAdmin = await EnsureAccountManagementAsync(user, ct).ConfigureAwait(false);
             var oldValues = new Dictionary<string, object?>();
             var newValues = new Dictionary<string, object?>();
+            if (request.Username.IsSpecified)
+            {
+                var username = request.Username.Value?.Trim();
+                InputValidators.StringLength(username, "username", 1, 80);
+                if (username != user.Username)
+                {
+                    if (await users.UsernameExistsAsync(username!, userId, ct).ConfigureAwait(false))
+                        throw new ApplicationConflictException("The username is already registered.");
+                    oldValues["username"] = user.Username;
+                    newValues["username"] = user.Username = username!;
+                }
+            }
             if (request.Email.IsSpecified && request.Email.Value is not null && request.Email.Value != user.Email)
             {
                 if (await users.EmailExistsAsync(request.Email.Value, userId, ct).ConfigureAwait(false))

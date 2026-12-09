@@ -27,6 +27,14 @@ public sealed class AuthController(AuthenticationService authentication) : Contr
     }
 
     [Authorize]
+    [HttpPost("renew")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<LoginResponse>> Renew(CancellationToken cancellationToken)
+    {
+        return Ok(await authentication.RenewAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    [Authorize]
     [HttpGet("me")]
     [ProducesResponseType(typeof(AuthenticatedUserDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

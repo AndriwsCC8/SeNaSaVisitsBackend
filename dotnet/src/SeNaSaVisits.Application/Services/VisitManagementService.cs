@@ -50,7 +50,12 @@ public sealed class VisitManagementService(
         await permissions.RequirePermissionAsync(currentUser.UserId, "CREATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
         var visitor = await references.GetVisitorAsync(request.VisitorId, cancellationToken).ConfigureAwait(false)
             ?? throw new ApplicationNotFoundException("The requested visitor does not exist.");
-        if (!visitor.IsActive) throw new ApplicationValidationException("The requested visitor is inactive.");
+        if (!visitor.IsActive)
+        {
+            await audit.RecordAsync(currentUser.UserId, "BLOCKED_VISITOR_ENTRY", "Visitor", visitor.Id, context.BranchId,
+                context: auditContext, cancellationToken: cancellationToken).ConfigureAwait(false);
+            throw new ApplicationValidationException("The requested visitor is inactive.");
+        }
         var reason = await references.GetReasonAsync(request.ReasonId, cancellationToken).ConfigureAwait(false)
             ?? throw new ApplicationNotFoundException("The requested visit reason does not exist.");
         if (!reason.IsActive) throw new ApplicationValidationException("The requested visit reason is inactive.");

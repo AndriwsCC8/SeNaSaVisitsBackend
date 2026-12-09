@@ -5,6 +5,8 @@ namespace SeNaSaVisits.Application.Interfaces;
 
 public interface IPermissionDataSource
 {
+    Task<bool> HasActiveRoleAsync(long userId, string roleCode, CancellationToken cancellationToken);
+
     Task<bool?> GetUserActiveAsync(long userId, CancellationToken cancellationToken);
 
     Task<Permission?> GetPermissionAsync(string code, CancellationToken cancellationToken);

@@ -40,6 +40,16 @@ public static partial class InputValidators
             throw new ApplicationValidationException($"{field} exceeds the maximum length of {maximumLength}.");
     }
 
+    public static void ValidatePhone(string value)
+    {
+        var phone = value.Trim();
+        if (phone.Count(char.IsAsciiDigit) is < 7 or > 15 || !PhonePattern().IsMatch(phone))
+            throw new ApplicationValidationException("Phone must contain 7 to 15 digits in a valid telephone format.");
+    }
+
+    [GeneratedRegex(@"\A\+?(?:[0-9]|\([0-9]+\))(?:[ \-]?(?:[0-9]|\([0-9]+\)))*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex PhonePattern();
+
     public static bool IsValidPageSize(int page, int pageSize, int maximumPageSize = 100) =>
         page >= 1 && pageSize >= 1 && pageSize <= maximumPageSize;
 

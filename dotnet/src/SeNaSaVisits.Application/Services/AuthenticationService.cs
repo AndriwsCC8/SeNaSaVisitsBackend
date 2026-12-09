@@ -48,6 +48,12 @@ public sealed class AuthenticationService(
             ToAuthenticatedUser(user, clock.UtcNow));
     }
 
+    public async Task<LoginResponse> RenewAsync(CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
+        return new LoginResponse(tokenIssuer.IssueAccessToken(user.Id), "bearer", user);
+    }
+
     public async Task<AuthenticatedUserDto> GetCurrentUserAsync(CancellationToken cancellationToken)
     {
         var user = await users.GetByIdAsync(currentUser.UserId, cancellationToken).ConfigureAwait(false);

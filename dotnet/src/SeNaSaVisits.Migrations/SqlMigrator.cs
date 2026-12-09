@@ -23,7 +23,8 @@ internal sealed class SqlMigrator(string connectionString)
         new(2, "002_notification_utc_default.sql", "3859A14B310373BAD24AC79D6B92CC098F1163D20AE3EEFF727848ECEE994D81"),
         new(3, "003_user_logical_deletion.sql", "743BFCD0692731049A223502B31FAB47D33352EEB342CB92362EA7680C762DD4"),
         new(4, "004_visit_registration_details.sql", "E69F28D3ABEF8A3603B39DAB6E8D17289378ECF140FD341F653F11E199C8F44D"),
-        new(5, "005_branch_configuration.sql", "E417CBCA4056873D4F99BF40B7D6F6F5CF95A030DCCAD3C44B1DB84B820E66E5")
+        new(5, "005_branch_configuration.sql", "E417CBCA4056873D4F99BF40B7D6F6F5CF95A030DCCAD3C44B1DB84B820E66E5"),
+        new(6, "006_visitor_branch_scope.sql", "C6A332BF15B82C42123238321D455DA1FED6E84BF47BFBC859609D1BA7DA0EC2")
     ];
 
     public async Task RunAsync(string mode, CancellationToken token)

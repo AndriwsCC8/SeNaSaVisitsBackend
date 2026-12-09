@@ -8,6 +8,20 @@ namespace SeNaSaVisits.Infrastructure.Persistence;
 public sealed class SqlAuthorizationRepository(ISqlConnectionFactory factory, ISqlTransactionAccessor accessor) :
     IPermissionDataSource, IBranchAssignmentReader
 {
+    public Task<bool> HasActiveRoleAsync(long userId, string roleCode, CancellationToken cancellationToken) =>
+        SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
+        {
+            const string sql = """
+                SELECT TOP (1) 1 FROM user_roles ur
+                JOIN roles r ON r.id=ur.role_id
+                WHERE ur.user_id=@id AND ur.is_active=1 AND r.is_active=1 AND r.code=@role;
+                """;
+            await using var command = SqlExecution.Command(connection, transaction, sql,
+                SqlExecution.Parameter("@id", SqlDbType.BigInt, userId),
+                SqlExecution.Parameter("@role", SqlDbType.NVarChar, roleCode, 50));
+            return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+        }, cancellationToken);
+
     public async Task<bool?> GetUserActiveAsync(long userId, CancellationToken cancellationToken)
     {
         const string sql = "SELECT is_active FROM users WHERE id = @id;";
