@@ -38,6 +38,17 @@ public sealed class VisitsController(VisitManagementService visits) : Controller
         return Ok(result);
     }
 
+    [HttpGet("available-badges")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<IReadOnlyList<string>>> AvailableBadges(CancellationToken cancellationToken) =>
+        Ok(await visits.GetAvailableBadgesAsync(cancellationToken, AssertedBranchId).ConfigureAwait(false));
+
+    [HttpGet("contractor-badge")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<ContractorBadgeDto>> LookupContractorBadge(
+        [FromQuery(Name = "badge_number")] string badgeNumber, CancellationToken cancellationToken) =>
+        Ok(await visits.LookupContractorBadgeAsync(badgeNumber, cancellationToken, AssertedBranchId).ConfigureAwait(false));
+
     [HttpGet("{visit_id}")]
     [ProducesResponseType(typeof(VisitDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(object), StatusCodes.Status401Unauthorized)]
@@ -92,6 +103,10 @@ public sealed class VisitsController(VisitManagementService visits) : Controller
     public async Task<ActionResult<VisitDto>> Cancel(
         [FromRoute(Name = "visit_id")] long visitId, [FromBody] VisitCancelHttpRequest request, CancellationToken cancellationToken) =>
         Ok(await visits.CancelAsync(visitId, request.ToApplicationRequest(), AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
+
+    [HttpPost("{visit_id}/return-badge")]
+    public async Task<ActionResult<VisitDto>> ReturnBadge([FromRoute(Name = "visit_id")] long visitId, CancellationToken cancellationToken) =>
+        Ok(await visits.ConfirmBadgeReturnAsync(visitId, AuditContextFromRequest(), cancellationToken, AssertedBranchId).ConfigureAwait(false));
 
     private AuditContext AuditContextFromRequest() => new(
         HttpContext.Connection.RemoteIpAddress?.ToString(),

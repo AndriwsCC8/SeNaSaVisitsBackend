@@ -232,6 +232,7 @@ public sealed class VisitMutationTransactionTests
 
         public Task<(IReadOnlyList<Visit> Items, int Total)> SearchInBranchAsync(VisitSearchCriteria criteria, int page, int pageSize, CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<Visit>, int)>(([], 0));
+        public Task<IReadOnlyList<string>> GetReservedBadgeNumbersAsync(long branchId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task AddAsync(Visit visit, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<bool> SaveChangesAsync(Visit visit, VisitStatus expectedStatus, IApplicationTransaction scope, CancellationToken cancellationToken)

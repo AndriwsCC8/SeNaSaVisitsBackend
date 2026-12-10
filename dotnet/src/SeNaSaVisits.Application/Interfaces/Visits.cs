@@ -25,6 +25,8 @@ public interface IVisitRepository
 
     Task AddAsync(Visit visit, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<string>> GetReservedBadgeNumbersAsync(long branchId, CancellationToken cancellationToken);
+
     /// <summary>
     /// Conditionally persists changes from a protected read. The implementation must include the visit ID,
     /// its protected branch, and expected previous status in the predicate, returning false on a conflict.

@@ -19,7 +19,7 @@ public sealed class SqlVisitRepository(
     private const string Select = """
         SELECT v.id,v.visitor_id,v.branch_id,v.registered_by_user_id,v.entry_at,v.exit_at,v.reason_id,
                v.destination,v.visited_person,v.status,v.notes,v.completed_by_user_id,v.cancelled_by_user_id,
-               v.cancelled_at,v.cancellation_reason,v.created_at,v.updated_at,v.registration_details,
+               v.cancelled_at,v.cancellation_reason,v.created_at,v.updated_at,v.registration_details,v.badge_return_pending,
                vi.identification AS visitor_identification,vi.first_name AS visitor_first_name,vi.last_name AS visitor_last_name,
                vi.phone AS visitor_phone,vi.email AS visitor_email,vi.company AS visitor_company,vi.visitor_type_id,
                vi.is_active AS visitor_is_active,vi.created_at AS visitor_created_at,vi.updated_at AS visitor_updated_at,
@@ -46,7 +46,7 @@ public sealed class SqlVisitRepository(
         + " WHERE v.id=@id AND v.branch_id=@branch_id;";
 
     internal const string ConditionalUpdateSql =
-        "DECLARE @updated TABLE (id BIGINT NOT NULL); UPDATE visits SET entry_at=@entry_at,exit_at=@exit_at,reason_id=@reason_id,destination=@destination,visited_person=@visited_person,status=@status,notes=@notes,completed_by_user_id=@completed_by,cancelled_by_user_id=@cancelled_by,cancelled_at=@cancelled_at,cancellation_reason=@cancellation_reason,updated_at=@updated_at OUTPUT INSERTED.id INTO @updated(id) WHERE id=@id AND branch_id=@branch_id AND status=@expected_status; IF NOT EXISTS (SELECT 1 FROM @updated WHERE id=@id) THROW 51001, 'Visit conditional update conflict.', 1;";
+        "DECLARE @updated TABLE (id BIGINT NOT NULL); UPDATE visits SET entry_at=@entry_at,exit_at=@exit_at,reason_id=@reason_id,destination=@destination,visited_person=@visited_person,status=@status,notes=@notes,completed_by_user_id=@completed_by,cancelled_by_user_id=@cancelled_by,cancelled_at=@cancelled_at,cancellation_reason=@cancellation_reason,badge_return_pending=@badge_return_pending,updated_at=@updated_at OUTPUT INSERTED.id INTO @updated(id) WHERE id=@id AND branch_id=@branch_id AND status=@expected_status; IF NOT EXISTS (SELECT 1 FROM @updated WHERE id=@id) THROW 51001, 'Visit conditional update conflict.', 1;";
 
     public async Task<Visit?> GetInBranchAsync(long visitId, long branchId, CancellationToken cancellationToken)
     {
@@ -75,7 +75,7 @@ public sealed class SqlVisitRepository(
         if (criteria.DateToUtc is not null) { predicates.Add("v.entry_at<@date_to"); parameters.Add(SqlExecution.Parameter("@date_to", SqlDbType.DateTime2, criteria.DateToUtc)); }
         if (criteria.BadgeNumber is not null)
         {
-            predicates.Add("vi.is_active=1 AND JSON_VALUE(v.registration_details, '$.BadgeNumber')=@badge_number");
+            predicates.Add("vi.is_active=1 AND UPPER(JSON_VALUE(v.registration_details, '$.BadgeNumber')) COLLATE Latin1_General_100_BIN2 = UPPER(@badge_number) COLLATE Latin1_General_100_BIN2");
             parameters.Add(SqlExecution.Parameter("@badge_number", SqlDbType.NVarChar, criteria.BadgeNumber, 50));
         }
         if (!string.IsNullOrWhiteSpace(criteria.Search))
@@ -99,9 +99,29 @@ public sealed class SqlVisitRepository(
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    private const string BadgeIsReserved = "(v.status='ACTIVE' OR v.badge_return_pending=1)";
+
+    public Task<IReadOnlyList<string>> GetReservedBadgeNumbersAsync(long branchId, CancellationToken cancellationToken) =>
+        SqlExecution.WithConnectionAsync<IReadOnlyList<string>>(factory, accessor, null, async (connection, transaction) =>
+        {
+            var sql = $"""
+                SELECT DISTINCT badge.number
+                FROM dbo.visits v
+                CROSS APPLY (VALUES (JSON_VALUE(v.registration_details, '$.BadgeNumber'))) badge(number)
+                WHERE v.branch_id=@branch_id AND {BadgeIsReserved} AND badge.number IS NOT NULL;
+                """;
+            await using var command = SqlExecution.Command(connection, transaction, sql,
+                SqlExecution.Parameter("@branch_id", SqlDbType.BigInt, branchId));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var numbers = new List<string>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                numbers.Add(reader.GetString(0));
+            return numbers;
+        }, cancellationToken);
+
     public async Task AddAsync(Visit visit, CancellationToken cancellationToken)
     {
-        const string sql = "INSERT INTO visits (visitor_id,branch_id,registered_by_user_id,entry_at,exit_at,reason_id,destination,visited_person,status,notes,completed_by_user_id,cancelled_by_user_id,cancelled_at,cancellation_reason,created_at,updated_at,registration_details) OUTPUT INSERTED.id VALUES (@visitor_id,@branch_id,@registered_by,@entry_at,NULL,@reason_id,@destination,@visited_person,'ACTIVE',@notes,NULL,NULL,NULL,NULL,@created_at,@updated_at,@registration_details);";
+        const string sql = "INSERT INTO visits (visitor_id,branch_id,registered_by_user_id,entry_at,exit_at,reason_id,destination,visited_person,status,notes,completed_by_user_id,cancelled_by_user_id,cancelled_at,cancellation_reason,created_at,updated_at,registration_details,badge_return_pending) OUTPUT INSERTED.id VALUES (@visitor_id,@branch_id,@registered_by,@entry_at,NULL,@reason_id,@destination,@visited_person,'ACTIVE',@notes,NULL,NULL,NULL,NULL,@created_at,@updated_at,@registration_details,@badge_return_pending);";
         var details = visit.RegistrationDetails is null ? null : JsonSerializer.Serialize(visit.RegistrationDetails);
         var parameters = Parameters(visit).Append(SqlExecution.Parameter("@registration_details", SqlDbType.NVarChar, details, -1)).ToArray();
         if (visit.RegistrationDetails?.BadgeNumber is not { } badge)
@@ -113,16 +133,17 @@ public sealed class SqlVisitRepository(
         visit.Id = await SqlExecution.WithConnectionAsync(factory, accessor, null, async (connection, transaction) =>
         {
             if (transaction is null) throw new InvalidOperationException("Badge assignment requires a transaction.");
-            const string check = """
+            var check = $"""
                 DECLARE @result int;
                 EXEC @result = sys.sp_getapplock @Resource=@lock_resource, @LockMode='Exclusive',
                     @LockOwner='Transaction', @LockTimeout=10000;
                 IF @result < 0 SELECT -1;
                 ELSE SELECT CASE WHEN EXISTS (
                     SELECT 1 FROM dbo.visits v
-                    WHERE v.branch_id=@branch_id AND v.status='ACTIVE'
-                      AND (JSON_VALUE(v.registration_details, '$.BadgeNumber')=@badge
-                        OR (@contractor=1 AND v.visitor_id=@visitor_id
+                    WHERE v.branch_id=@branch_id
+                      AND ((UPPER(JSON_VALUE(v.registration_details, '$.BadgeNumber')) COLLATE Latin1_General_100_BIN2 = UPPER(@badge) COLLATE Latin1_General_100_BIN2
+                            AND {BadgeIsReserved})
+                        OR (v.status='ACTIVE' AND @contractor=1 AND v.visitor_id=@visitor_id
                             AND (JSON_VALUE(v.registration_details, '$.VisitorTypeCode') IN ('CONTRATISTA','CONTRATISTA_PERMANENTE')
                                 OR JSON_VALUE(v.registration_details, '$.VisitorType') IN (N'Contratista',N'Contratista permanente'))))
                 ) THEN 0 ELSE 1 END;
@@ -135,7 +156,7 @@ public sealed class SqlVisitRepository(
                 SqlExecution.Parameter("@contractor", SqlDbType.Bit, visit.RegistrationDetails.VisitorTypeCode is "CONTRATISTA" or "CONTRATISTA_PERMANENTE"));
             var available = Convert.ToInt32(await guard.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
             if (available < 0) throw new ApplicationConflictException("Badge assignment is busy. Retry the operation.");
-            if (available == 0) throw new ApplicationConflictException("The badge or contractor already has an active visit.");
+            if (available == 0) throw new ApplicationConflictException("The badge is still assigned or the contractor already has an active visit.");
             await using var insert = SqlExecution.Command(connection, transaction, sql, parameters);
             return Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
         }, cancellationToken).ConfigureAwait(false);
@@ -253,7 +274,8 @@ public sealed class SqlVisitRepository(
         SqlExecution.Parameter("@reason_id", SqlDbType.BigInt, visit.ReasonId), SqlExecution.Parameter("@destination", SqlDbType.NVarChar, visit.Destination, 200), SqlExecution.Parameter("@visited_person", SqlDbType.NVarChar, visit.VisitedPerson, 200),
         SqlExecution.Parameter("@status", SqlDbType.NVarChar, Status(visit.Status), 30), SqlExecution.Parameter("@notes", SqlDbType.NVarChar, visit.Notes, 1000), SqlExecution.Parameter("@completed_by", SqlDbType.BigInt, visit.CompletedByUserId),
         SqlExecution.Parameter("@cancelled_by", SqlDbType.BigInt, visit.CancelledByUserId), SqlExecution.Parameter("@cancelled_at", SqlDbType.DateTime2, visit.CancelledAt), SqlExecution.Parameter("@cancellation_reason", SqlDbType.NVarChar, visit.CancellationReason, 500),
-        SqlExecution.Parameter("@created_at", SqlDbType.DateTime2, visit.CreatedAt), SqlExecution.Parameter("@updated_at", SqlDbType.DateTime2, visit.UpdatedAt)
+        SqlExecution.Parameter("@created_at", SqlDbType.DateTime2, visit.CreatedAt), SqlExecution.Parameter("@updated_at", SqlDbType.DateTime2, visit.UpdatedAt),
+        SqlExecution.Parameter("@badge_return_pending", SqlDbType.Bit, visit.BadgeReturnPending)
     ];
 
     internal static SqlParameter[] ConditionalUpdateParameters(Visit visit, VisitStatus expectedStatus) =>
@@ -279,15 +301,23 @@ public sealed class SqlVisitRepository(
             Destination = SqlExecution.NullableString(reader, "destination"), VisitedPerson = SqlExecution.NullableString(reader, "visited_person"), Notes = SqlExecution.NullableString(reader, "notes"),
             RegistrationDetails = SqlExecution.NullableString(reader, "registration_details") is { } details
                 ? JsonSerializer.Deserialize<VisitRegistrationDetails>(details) : null,
-            CreatedAt = SqlExecution.UtcDateTime(reader, "created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "updated_at")
+            CreatedAt = SqlExecution.UtcDateTime(reader, "created_at"), UpdatedAt = SqlExecution.UtcDateTime(reader, "updated_at"),
+            BadgeReturnPending = reader.GetBoolean(reader.GetOrdinal("badge_return_pending"))
         };
         var status = reader.GetString(reader.GetOrdinal("status"));
         if (status == "COMPLETED")
         {
-            var completedId = SqlExecution.NullableInt64(reader, "completed_by_user_id") ?? throw new InvalidOperationException("Completed visit is missing completed_by_user_id.");
+            var completedId = SqlExecution.NullableInt64(reader, "completed_by_user_id");
             var exitAt = SqlExecution.NullableUtcDateTime(reader, "exit_at") ?? throw new InvalidOperationException("Completed visit is missing exit_at.");
-            visit.Complete(completedId, exitAt);
-            visit.CompletedBy = reader.IsDBNull(reader.GetOrdinal("completed_username")) ? null : MapUser(reader, "completed_user_id", "completed_username", "completed_first_name", "completed_last_name");
+            if (completedId is { } userId)
+            {
+                visit.Complete(userId, exitAt);
+                visit.CompletedBy = reader.IsDBNull(reader.GetOrdinal("completed_username")) ? null : MapUser(reader, "completed_user_id", "completed_username", "completed_first_name", "completed_last_name");
+            }
+            else
+            {
+                visit.CompleteAutomatically(exitAt);
+            }
         }
         else if (status == "CANCELLED")
         {

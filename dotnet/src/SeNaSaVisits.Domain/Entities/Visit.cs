@@ -28,6 +28,8 @@ public sealed class Visit : TimestampedEntity
 
     public VisitRegistrationDetails? RegistrationDetails { get; set; }
 
+    public bool BadgeReturnPending { get; set; }
+
     public long? CompletedByUserId { get; private set; }
 
     public long? CancelledByUserId { get; private set; }
@@ -48,7 +50,11 @@ public sealed class Visit : TimestampedEntity
 
     public VisitReason? Reason { get; set; }
 
-    public void Complete(long completedByUserId, DateTime exitAt)
+    public void Complete(long completedByUserId, DateTime exitAt) => Complete(exitAt, completedByUserId);
+
+    public void CompleteAutomatically(DateTime exitAt) => Complete(exitAt, null);
+
+    private void Complete(DateTime exitAt, long? completedByUserId)
     {
         EnsureActive();
         if (exitAt < EntryAt)

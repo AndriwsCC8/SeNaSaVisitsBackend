@@ -135,6 +135,8 @@ public sealed class VisitorManagementService(
                 throw new ApplicationValidationException("Explicit null for phone is not supported by the current Python update path.");
             InputValidators.MaxLength(request.Phone.Value, 30, "phone");
             visitor.Phone = request.Phone.Value.Trim().Length == 0 ? null : request.Phone.Value.Trim();
+            if (visitor.Phone is not null)
+                InputValidators.ValidatePhone(visitor.Phone);
         }
         if (request.Email.IsSpecified)
         {

@@ -8,10 +8,12 @@ public sealed record VisitVisitorDto(long Id, string? Identification, string Fir
 public sealed record VisitUserDto(long Id, string Username, string FirstName, string LastName);
 public sealed record VisitReasonDto(long Id, string Code, string Name);
 public sealed record VisitBranchDto(long Id, string Code, string Name);
+public sealed record ContractorBadgeDto(string Status, VisitDto? Visit);
 public sealed record VisitDto(long Id, VisitVisitorDto Visitor, VisitBranchDto Branch, VisitUserDto RegisteredBy,
     DateTime EntryAt, DateTime? ExitAt, VisitReasonDto Reason, string? Destination, string? VisitedPerson,
     string Status, string? Notes, DateTime CreatedAt, DateTime UpdatedAt, VisitUserDto? CompletedBy,
-    VisitUserDto? CancelledBy, DateTime? CancelledAt, string? CancellationReason, VisitRegistrationDetails? RegistrationDetails = null);
+    VisitUserDto? CancelledBy, DateTime? CancelledAt, string? CancellationReason, VisitRegistrationDetails? RegistrationDetails = null,
+    bool BadgeReturnPending = false);
 public sealed record VisitSearchRequest(PageRequest Page, string? Status = null, long? VisitorId = null,
     long? ReasonId = null, DateTime? DateFrom = null, DateTime? DateTo = null, string? Search = null,
     string? BadgeNumber = null);
@@ -19,7 +21,7 @@ public sealed record VisitCreateRequest(long VisitorId, long ReasonId, DateTime?
     string? Destination = null, string? VisitedPerson = null, string? Notes = null, VisitRegistrationDetails? RegistrationDetails = null);
 public sealed record VisitUpdateRequest(FieldUpdate<long?> ReasonId, FieldUpdate<string?> Destination,
     FieldUpdate<string?> VisitedPerson, FieldUpdate<string?> Notes);
-public sealed record VisitCompleteRequest(DateTime? ExitAt = null);
+public sealed record VisitCompleteRequest(DateTime? ExitAt = null, bool BadgeReturned = false);
 public sealed record VisitCancelRequest(string CancellationReason);
 
 internal static class VisitDtoMapper
@@ -44,7 +46,7 @@ internal static class VisitDtoMapper
             visit.CreatedAt, visit.UpdatedAt,
             visit.CompletedBy is null ? null : ToDto(visit.CompletedBy),
             visit.CancelledBy is null ? null : ToDto(visit.CancelledBy), visit.CancelledAt, visit.CancellationReason,
-            visit.RegistrationDetails);
+            visit.RegistrationDetails, visit.BadgeReturnPending);
     }
 
     private static VisitUserDto ToDto(User user) => new(user.Id, user.Username, user.FirstName, user.LastName);

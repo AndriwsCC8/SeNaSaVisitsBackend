@@ -162,8 +162,133 @@ public sealed partial class VisitsControllerTests
         Assert.DoesNotContain("visitor@example.test", body);
     }
 
+    [Fact]
+    public async Task ConfirmBadgeReturnRequiresClosedVisitAndReleasesItOnlyOnce()
+    {
+        using var factory = new VisitsApiFactory();
+        factory.State.GrantRole("UPDATE_VISIT");
+        var visit = factory.State.Visits.Find(501)!;
+        visit.RegistrationDetails = new("A-085", null, "Recepción", "1", 60, null, null, []);
+        visit.BadgeReturnPending = true;
+        using var client = factory.AuthenticatedClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/visits/801/return-badge", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/api/visits/501/return-badge", null)).StatusCode);
+        Assert.True(factory.State.Visits.Find(501)!.BadgeReturnPending);
+
+        visit.CompleteAutomatically(Now);
+        using var returned = await client.PostAsync("/api/visits/501/return-badge", null);
+        Assert.Equal(HttpStatusCode.OK, returned.StatusCode);
+        Assert.False(factory.State.Visits.Find(501)!.BadgeReturnPending);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/visits/501/return-badge", null)).StatusCode);
+        Assert.Equal("RETURN_VISIT_BADGE", Assert.Single(factory.State.Audit.Items).Action);
+    }
+
     [Theory]
-    [InlineData("C-045", 201)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CheckoutCanConfirmThePhysicalBadgeOrLeaveItReserved(bool returned)
+    {
+        using var factory = new VisitsApiFactory();
+        factory.State.GrantRole("UPDATE_VISIT");
+        var visit = factory.State.Visits.Find(501)!;
+        visit.RegistrationDetails = new("V-005", null, "Recepción", "1", 60, null, null, []);
+        visit.BadgeReturnPending = true;
+        using var client = factory.AuthenticatedClient();
+
+        using var checkout = await client.PostAsync("/api/visits/501/complete",
+            Json(returned ? """{"badge_returned":true}""" : "{}"));
+        Assert.Equal(HttpStatusCode.OK, checkout.StatusCode);
+        var completed = factory.State.Visits.Find(501)!;
+        Assert.Equal(VisitStatus.Completed, completed.Status);
+        Assert.Equal(!returned, completed.BadgeReturnPending);
+        Assert.Single(factory.State.Audit.Items, item => item.Action == "CHECKOUT_VISIT");
+        Assert.Equal(returned, factory.State.Audit.Items.Any(item => item.Action == "RETURN_VISIT_BADGE"));
+
+        if (!returned)
+        {
+            using var result = await client.PostAsync("/api/visits/501/return-badge", null);
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            Assert.False(factory.State.Visits.Find(501)!.BadgeReturnPending);
+        }
+    }
+
+    [Theory]
+    [InlineData("a-85", false)]
+    [InlineData("A-85", false)]
+    [InlineData("a085", false)]
+    [InlineData("a-085", true)]
+    [InlineData("A-085", true)]
+    public async Task ContractorBadgeLookupIgnoresCaseButRequiresTheExactNumber(string number, bool found)
+    {
+        using var factory = new VisitsApiFactory();
+        factory.State.GrantRole("VIEW_VISITS");
+        var details = new VisitRegistrationDetails("A-085", null, "Recepción", "1", null,
+            DateOnly.FromDateTime(Now.AddDays(1)), null, [], "Contratista permanente", "CONTRATISTA_PERMANENTE");
+        factory.State.Visits.Find(501)!.RegistrationDetails = details;
+        using var client = factory.AuthenticatedClient();
+        using var response = await client.GetAsync($"/api/visits/contractor-badge?badge_number={number}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var visit = json.RootElement.GetProperty("visit");
+        if (found) Assert.Equal(501, visit.GetProperty("id").GetInt64());
+        else Assert.Equal(JsonValueKind.Null, visit.ValueKind);
+    }
+
+    [Fact]
+    public async Task AvailableBadgesExcludeActiveAndUnreturnedBadgesInTheCurrentBranch()
+    {
+        using var factory = new VisitsApiFactory();
+        factory.State.GrantRole("CREATE_VISIT");
+        var active = factory.State.Visits.Find(501)!;
+        active.RegistrationDetails = new("v-001", null, "Recepción", "1", 60, null, null, []);
+        var pending = factory.State.Visits.Find(502)!;
+        pending.RegistrationDetails = active.RegistrationDetails with { BadgeNumber = "V-002" };
+        pending.CompleteAutomatically(Now);
+        pending.BadgeReturnPending = true;
+        factory.State.Visits.Find(801)!.RegistrationDetails = active.RegistrationDetails with { BadgeNumber = "V-003" };
+
+        using var client = factory.AuthenticatedClient();
+        using var response = await client.GetAsync("/api/visits/available-badges");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(48, json.RootElement.GetArrayLength());
+        Assert.Equal("V-003", json.RootElement[0].GetString());
+        Assert.Equal("V-050", json.RootElement[47].GetString());
+    }
+
+    [Theory]
+    [InlineData(-1, false, "EXPIRED")]
+    [InlineData(0, false, "VALID")]
+    [InlineData(1, false, "VALID")]
+    [InlineData(1, true, "CLOSED")]
+    public async Task ContractorBadgeReportsValidityIndependentlyOfCheckout(int endOffset, bool closed, string expected)
+    {
+        using var factory = new VisitsApiFactory();
+        factory.State.GrantRole("VIEW_VISITS");
+        var visit = factory.State.Visits.Find(501)!;
+        visit.RegistrationDetails = new("A-085", null, "Recepción", "1", null,
+            DateOnly.FromDateTime(Now.AddHours(-4)).AddDays(endOffset), null, [], "Contratista permanente", "CONTRATISTA_PERMANENTE");
+        if (closed) visit.Complete(77, Now);
+
+        using var client = factory.AuthenticatedClient();
+        using var response = await client.GetAsync("/api/visits/contractor-badge?badge_number=A-085");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(expected, json.RootElement.GetProperty("status").GetString());
+        Assert.Equal(501, json.RootElement.GetProperty("visit").GetProperty("id").GetInt64());
+        Assert.Equal(7, factory.State.Visits.LastSearch!.BranchId);
+    }
+
+    [Theory]
+    [InlineData("V-001", 201)]
+    [InlineData("v-050", 201)]
+    [InlineData("V-000", 422)]
+    [InlineData("V-051", 422)]
+    [InlineData("A-045", 422)]
+    [InlineData("V045", 422)]
+    [InlineData("V-05", 422)]
+    [InlineData("V-0501", 422)]
     [InlineData(null, 422)]
     [InlineData("", 422)]
     public async Task CreateValidatesAndReturnsStructuredRegistrationDetails(string? badge, int status)
@@ -182,7 +307,7 @@ public sealed partial class VisitsControllerTests
         if (status == 201)
         {
             var details = Assert.Single(factory.State.Visits.AddedVisits).RegistrationDetails!;
-            Assert.Equal(badge, details.BadgeNumber);
+            Assert.Equal(badge!.ToUpperInvariant(), details.BadgeNumber);
             Assert.Equal("Serie", Assert.Single(details.Equipment).Serial);
             Assert.Contains("\"registration_details\"", await response.Content.ReadAsStringAsync());
         }
@@ -613,6 +738,11 @@ public sealed partial class VisitsControllerTests
         public Visit? LastAdded => AddedVisits.LastOrDefault();
         public Visit? Find(long id) => store.GetValueOrDefault(id);
 
+        public Task<IReadOnlyList<string>> GetReservedBadgeNumbersAsync(long branchId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>(store.Values
+                .Where(visit => visit.BranchId == branchId && (visit.Status == VisitStatus.Active || visit.BadgeReturnPending))
+                .Select(visit => visit.RegistrationDetails?.BadgeNumber).OfType<string>().ToArray());
+
         public Task<Visit?> GetInBranchAsync(long visitId, long branchId, CancellationToken cancellationToken) => Task.FromResult<Visit?>(
             store.TryGetValue(visitId, out var visit) && visit.BranchId == branchId ? Clone(visit) : null);
         public Task<Visit?> GetForUpdateInBranchAsync(long visitId, long branchId, IApplicationTransaction transaction, CancellationToken cancellationToken)
@@ -631,6 +761,8 @@ public sealed partial class VisitsControllerTests
             if (criteria.ReasonId is not null) query = query.Where(visit => visit.ReasonId == criteria.ReasonId);
             if (criteria.DateFromUtc is not null) query = query.Where(visit => visit.EntryAt >= criteria.DateFromUtc);
             if (criteria.DateToUtc is not null) query = query.Where(visit => visit.EntryAt < criteria.DateToUtc);
+            if (criteria.BadgeNumber is not null) query = query.Where(visit => visit.Visitor!.IsActive &&
+                string.Equals(visit.RegistrationDetails?.BadgeNumber, criteria.BadgeNumber, StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrWhiteSpace(criteria.Search)) query = query.Where(visit => (visit.Destination ?? "").Contains(criteria.Search, StringComparison.OrdinalIgnoreCase));
             var all = query.OrderByDescending(visit => visit.EntryAt).ThenByDescending(visit => visit.Id).ToArray();
             return Task.FromResult(((IReadOnlyList<Visit>)all.Skip((page - 1) * pageSize).Take(pageSize).Select(Clone).ToArray(), all.Length));
@@ -672,7 +804,13 @@ public sealed partial class VisitsControllerTests
             var user = new User { Id = source.RegisteredBy!.Id, Username = source.RegisteredBy.Username, FirstName = source.RegisteredBy.FirstName, LastName = source.RegisteredBy.LastName, PasswordHash = "not-used", IsActive = source.RegisteredBy.IsActive, CreatedAt = source.RegisteredBy.CreatedAt, UpdatedAt = source.RegisteredBy.UpdatedAt };
             var reason = new VisitReason { Id = source.Reason!.Id, Code = source.Reason.Code, Name = source.Reason.Name, IsActive = source.Reason.IsActive, CreatedAt = source.Reason.CreatedAt, UpdatedAt = source.Reason.UpdatedAt };
             var result = new Visit { Id = source.Id, VisitorId = source.VisitorId, Visitor = visitor, BranchId = source.BranchId, Branch = branch, RegisteredByUserId = source.RegisteredByUserId, RegisteredBy = user, EntryAt = source.EntryAt, ReasonId = source.ReasonId, Reason = reason, Destination = source.Destination, VisitedPerson = source.VisitedPerson, Notes = source.Notes, CreatedAt = source.CreatedAt, UpdatedAt = source.UpdatedAt, RegistrationDetails = source.RegistrationDetails };
-            if (source.Status == VisitStatus.Completed) { result.Complete(source.CompletedByUserId!.Value, source.ExitAt!.Value); result.CompletedBy = source.CompletedBy; }
+            result.BadgeReturnPending = source.BadgeReturnPending;
+            if (source.Status == VisitStatus.Completed)
+            {
+                if (source.CompletedByUserId is { } completedBy) result.Complete(completedBy, source.ExitAt!.Value);
+                else result.CompleteAutomatically(source.ExitAt!.Value);
+                result.CompletedBy = source.CompletedBy;
+            }
             else if (source.Status == VisitStatus.Cancelled) { result.Cancel(source.CancelledByUserId!.Value, source.CancelledAt!.Value, source.CancellationReason!); result.CancelledBy = source.CancelledBy; }
             return result;
         }

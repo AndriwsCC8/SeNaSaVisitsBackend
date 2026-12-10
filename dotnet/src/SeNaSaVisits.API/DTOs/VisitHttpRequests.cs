@@ -80,12 +80,13 @@ public sealed class VisitUpdateHttpRequest
 public sealed class VisitCompleteHttpRequest
 {
     [JsonPropertyName("exit_at")] public DateTime? ExitAt { get; init; }
+    [JsonPropertyName("badge_returned")] public bool BadgeReturned { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }
 
     public VisitCompleteRequest ToApplicationRequest()
     {
         VisitCreateHttpRequest.RejectUnknown(AdditionalProperties);
-        return new VisitCompleteRequest(ExitAt);
+        return new VisitCompleteRequest(ExitAt, BadgeReturned);
     }
 }
 

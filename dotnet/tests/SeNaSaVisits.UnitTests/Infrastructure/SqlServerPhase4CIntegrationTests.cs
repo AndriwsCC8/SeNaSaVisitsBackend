@@ -8,9 +8,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using SeNaSaVisits.Application.Common;
 using SeNaSaVisits.Application.Interfaces;
 using SeNaSaVisits.Domain.Entities;
 using SeNaSaVisits.Domain.Enums;
+using SeNaSaVisits.Domain.ValueObjects;
 using SeNaSaVisits.Infrastructure.Authentication;
 using SeNaSaVisits.Infrastructure.Persistence;
 
@@ -53,6 +55,138 @@ public sealed class SqlServerPhase4CIntegrationTests
             int.MaxValue, 100, ct);
         Assert.Empty(logs.Items);
         Assert.Equal(0, logs.Total);
+    }
+
+    [Phase4CSqlServerFact]
+    public async Task VisitorContactsRejectDuplicateDocumentsAndOnlyShareCompanyPhonesAmongContractors()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = deadline.Token;
+        var factory = CreateFactory();
+        var accessor = new AmbientSqlTransactionAccessor();
+        var visitors = new SqlVisitorRepository(factory, accessor);
+        var branchId = RequiredId("SENASA_4C_BRANCH_ID");
+        await using var scope = await SqlServerTransactionScope.BeginAsync(factory, ct);
+        accessor.Current = scope;
+        try
+        {
+            async Task<long> TypeId(string code)
+            {
+                await using var command = SqlExecution.Command(scope.Connection, scope.Transaction,
+                    "SELECT id FROM dbo.visitor_types WHERE code=@code;", SqlExecution.Parameter("@code", SqlDbType.NVarChar, code, 50));
+                return (long)(await command.ExecuteScalarAsync(ct))!;
+            }
+
+            var citizen = await TypeId("CIUDADANO");
+            var contractor = await TypeId("CONTRATISTA");
+            var permanent = await TypeId("CONTRATISTA_PERMANENTE");
+            var stamp = Guid.NewGuid().ToString("N")[..10];
+            var lastDigits = Random.Shared.Next(1000, 9999).ToString();
+            var first = new Visitor
+            {
+                FirstName = "Prueba", LastName = "Visitante", Identification = VisitorIdentification.From("QA" + stamp),
+                Phone = "809-000-" + lastDigits, VisitorTypeId = citizen, Company = "Empresa QA",
+                CreatedBranchId = branchId, IsActive = true, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            };
+            var second = new Visitor
+            {
+                FirstName = "Prueba", LastName = "Contratista", Identification = VisitorIdentification.From("qa" + stamp.ToUpperInvariant()),
+                VisitorTypeId = permanent, Company = "empresa qa",
+                CreatedBranchId = branchId, IsActive = true, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            };
+            await visitors.AddAsync(first, ct);
+            var duplicateDocument = await Assert.ThrowsAsync<ApplicationConflictException>(() => visitors.AddAsync(second, ct));
+            Assert.Equal("The identification is already registered.", duplicateDocument.Message);
+
+            var cedula = Random.Shared.NextInt64(10000000000, 99999999999).ToString();
+            first.Identification = VisitorIdentification.From($"{cedula[..3]}-{cedula[3..10]}-{cedula[10..]}");
+            await visitors.SaveChangesAsync(first, ct);
+            second.Identification = VisitorIdentification.From(cedula);
+            await Assert.ThrowsAsync<ApplicationConflictException>(() => visitors.AddAsync(second, ct));
+
+            second.Identification = VisitorIdentification.From("QB" + stamp);
+            second.Phone = "+1 (809) 000-" + lastDigits;
+            var duplicatePhone = await Assert.ThrowsAsync<ApplicationConflictException>(() => visitors.AddAsync(second, ct));
+            Assert.Equal("The phone number is already registered.", duplicatePhone.Message);
+
+            first.VisitorTypeId = contractor;
+            await visitors.SaveChangesAsync(first, ct);
+            await visitors.AddAsync(second, ct);
+            second.Company = "Otra empresa";
+            await Assert.ThrowsAsync<ApplicationConflictException>(() => visitors.SaveChangesAsync(second, ct));
+            second.Company = "Empresa QA";
+            second.VisitorTypeId = citizen;
+            await Assert.ThrowsAsync<ApplicationConflictException>(() => visitors.SaveChangesAsync(second, ct));
+            await scope.RollbackAsync(ct);
+        }
+        finally
+        {
+            accessor.Current = null;
+        }
+    }
+
+    [Phase4CSqlServerFact]
+    public async Task ListsVisitAfterAutomaticCheckoutWithoutAnOperator()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = deadline.Token;
+        var factory = CreateFactory();
+        var accessor = new AmbientSqlTransactionAccessor();
+        var visits = new SqlVisitRepository(factory, accessor, new SqlVisitorRepository(factory, accessor));
+        var visitId = RequiredId("SENASA_4C_VISIT_ID");
+        var branchId = RequiredId("SENASA_4C_BRANCH_ID");
+
+        await using var scope = await SqlServerTransactionScope.BeginAsync(factory, ct);
+        accessor.Current = scope;
+        try
+        {
+            var original = await visits.GetInBranchAsync(visitId, branchId, ct);
+            Assert.NotNull(original);
+            Assert.Equal(VisitStatus.Active, original.Status);
+            var cutoff = original.EntryAt.AddHours(-4).Date.AddDays(1).AddHours(22);
+
+            await using var command = SqlExecution.Command(scope.Connection, scope.Transaction, """
+                UPDATE dbo.branches SET automatic_checkout = 1, checkout_time = '18:00'
+                WHERE id = @branch;
+                UPDATE dbo.visits SET badge_return_pending = 1,
+                    registration_details = '{"BadgeNumber":"QA-RETURN","Department":"QA","Floor":"1","Equipment":[]}'
+                WHERE id = @visit AND branch_id = @branch;
+                """, SqlExecution.Parameter("@branch", SqlDbType.BigInt, branchId),
+                SqlExecution.Parameter("@visit", SqlDbType.BigInt, visitId));
+            Assert.Equal(2, await command.ExecuteNonQueryAsync(ct));
+
+            var settings = new SqlBranchConfigurationStore(factory, accessor);
+            await settings.RunAutomaticCheckoutsAsync(cutoff.AddMinutes(1), ct);
+            await settings.RunAutomaticCheckoutsAsync(cutoff.AddDays(1).AddMinutes(1), ct);
+
+            var query = new VisitSearchCriteria(branchId, "COMPLETED", original.VisitorId, null, null, null, null);
+            var result = await visits.SearchInBranchAsync(query, 1, 100, ct);
+            var visit = Assert.Single(result.Items, item => item.Id == visitId);
+            Assert.Equal(VisitStatus.Completed, visit.Status);
+            Assert.Equal(cutoff, visit.ExitAt);
+            Assert.Null(visit.CompletedByUserId);
+            Assert.Null(visit.CompletedBy);
+            Assert.True(visit.BadgeReturnPending);
+            Assert.Contains("QA-RETURN", await visits.GetReservedBadgeNumbersAsync(branchId, ct));
+
+            var replacement = new Visit
+            {
+                BranchId = branchId, VisitorId = visit.VisitorId, RegisteredByUserId = visit.RegisteredByUserId,
+                ReasonId = visit.ReasonId, EntryAt = cutoff.AddDays(2), CreatedAt = cutoff.AddDays(2),
+                UpdatedAt = cutoff.AddDays(2), RegistrationDetails = visit.RegistrationDetails, BadgeReturnPending = true
+            };
+            await Assert.ThrowsAsync<ApplicationConflictException>(() => visits.AddAsync(replacement, ct));
+            visit.BadgeReturnPending = false;
+            Assert.True(await visits.SaveChangesAsync(visit, VisitStatus.Completed, scope, ct));
+            Assert.DoesNotContain("QA-RETURN", await visits.GetReservedBadgeNumbersAsync(branchId, ct));
+            await visits.AddAsync(replacement, ct);
+            Assert.True(replacement.Id > 0);
+            await scope.RollbackAsync(ct);
+        }
+        finally
+        {
+            accessor.Current = null;
+        }
     }
 
     [Phase4CSqlServerFact]

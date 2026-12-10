@@ -1,3 +1,4 @@
+using System.Globalization;
 using SeNaSaVisits.Application.Common;
 using SeNaSaVisits.Application.DTOs;
 using SeNaSaVisits.Application.Interfaces;
@@ -18,6 +19,17 @@ public sealed class VisitManagementService(
     ITransactionRunner transactions,
     AuditService audit)
 {
+    private static readonly string[] PhysicalBadgeNumbers = Enumerable.Range(1, 50)
+        .Select(number => "V-" + number.ToString("D3", CultureInfo.InvariantCulture)).ToArray();
+
+    public async Task<IReadOnlyList<string>> GetAvailableBadgesAsync(CancellationToken cancellationToken, long? assertedBranchId = null)
+    {
+        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
+        await permissions.RequirePermissionAsync(currentUser.UserId, "CREATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
+        var reserved = await visits.GetReservedBadgeNumbersAsync(context.BranchId, cancellationToken).ConfigureAwait(false);
+        return PhysicalBadgeNumbers.Except(reserved, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     public async Task<PageResult<VisitDto>> SearchAsync(VisitSearchRequest request, CancellationToken cancellationToken, long? assertedBranchId = null)
     {
         request.Page.Validate();
@@ -35,6 +47,28 @@ public sealed class VisitManagementService(
             request.Page.PageSize, cancellationToken).ConfigureAwait(false);
         return new PageResult<VisitDto>(result.Items.Select(VisitDtoMapper.ToDto).ToArray(), result.Total,
             request.Page.Page, request.Page.PageSize);
+    }
+
+    public async Task<ContractorBadgeDto> LookupContractorBadgeAsync(string badgeNumber, CancellationToken cancellationToken,
+        long? assertedBranchId = null)
+    {
+        InputValidators.RequiredText(badgeNumber, "badge_number", 50);
+        var result = await SearchAsync(new VisitSearchRequest(new PageRequest(1, 1), BadgeNumber: badgeNumber),
+            cancellationToken, assertedBranchId).ConfigureAwait(false);
+        var visit = result.Items.FirstOrDefault();
+        if (visit?.RegistrationDetails is not { } details ||
+            (details.VisitorTypeCode is not ("CONTRATISTA" or "CONTRATISTA_PERMANENTE") &&
+             details.VisitorType is not ("Contratista" or "Contratista permanente")))
+            return new ContractorBadgeDto("NOT_FOUND", null);
+
+        if (visit.Status != "ACTIVE")
+            return new ContractorBadgeDto("CLOSED", visit);
+
+        var now = Now();
+        var expired = details.ExpectedEndDate is { } endDate
+            ? endDate < DateOnly.FromDateTime(now.AddHours(-4))
+            : details.EstimatedMinutes is not { } minutes || (now - visit.EntryAt).TotalMinutes >= minutes;
+        return new ContractorBadgeDto(expired ? "EXPIRED" : "VALID", visit);
     }
 
     public async Task<VisitDto> GetAsync(long visitId, CancellationToken cancellationToken, long? assertedBranchId = null)
@@ -79,6 +113,7 @@ public sealed class VisitManagementService(
             CreatedAt = now,
             UpdatedAt = now
         };
+        visit.BadgeReturnPending = visit.RegistrationDetails?.BadgeNumber is not null;
         visit.Validate();
         await transactions.ExecuteAsync(async ct =>
         {
@@ -97,7 +132,10 @@ public sealed class VisitManagementService(
     private static VisitRegistrationDetails? ValidateRegistration(VisitCreateRequest request, VisitorType? type, VisitReason reason, DateTime now)
     {
         if (request.RegistrationDetails is not { } details) return null;
-        InputValidators.RequiredText(details.BadgeNumber, "badge_number", 50);
+        InputValidators.RequiredText(details.BadgeNumber, "badge_number", 5);
+        var badge = details.BadgeNumber!.Trim().ToUpperInvariant();
+        if (!PhysicalBadgeNumbers.Contains(badge, StringComparer.Ordinal))
+            throw new ApplicationValidationException("Badge number must be between V-001 and V-050.");
         InputValidators.RequiredText(details.Department, "department", 150);
         InputValidators.RequiredText(details.Floor, "floor", 50);
         InputValidators.RequiredText(request.VisitedPerson, "visited_person", 200);
@@ -139,7 +177,7 @@ public sealed class VisitManagementService(
                 InputValidators.RequiredText(equipment.Serial, "serial", 100);
             }
         }
-        return details with { BadgeNumber = details.BadgeNumber!.Trim(), VisitorType = type.Name, VisitorTypeCode = type.Code };
+        return details with { BadgeNumber = badge, VisitorType = type.Name, VisitorTypeCode = type.Code };
     }
 
     public async Task<VisitDto> UpdateAsync(long visitId, VisitUpdateRequest request,
@@ -189,8 +227,12 @@ public sealed class VisitManagementService(
             await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", visit.BranchId, ct).ConfigureAwait(false);
             if (visit.Status != VisitStatus.Active) throw new ApplicationConflictException("Only active visits can be completed.");
             var expectedStatus = visit.Status;
+            var badge = visit.RegistrationDetails?.BadgeNumber;
+            if (request.BadgeReturned && (!visit.BadgeReturnPending || badge is null))
+                throw new ApplicationConflictException("The visit has no physical badge pending return.");
             var exitAt = request.ExitAt is null ? Now() : ApplicationTime.ToUtc(request.ExitAt.Value);
             visit.Complete(currentUser.UserId, exitAt);
+            if (request.BadgeReturned) visit.BadgeReturnPending = false;
             visit.CompletedBy = await ResolveUser(currentUser.UserId, ct).ConfigureAwait(false);
             visit.UpdatedAt = Now();
             if (!await visits.SaveChangesAsync(visit, expectedStatus, transaction, ct).ConfigureAwait(false))
@@ -199,6 +241,8 @@ public sealed class VisitManagementService(
                 oldValues: new Dictionary<string, object?> { ["status"] = "ACTIVE" },
                 newValues: new Dictionary<string, object?> { ["status"] = "COMPLETED", ["exit_at"] = exitAt },
                 context: auditContext, transaction: transaction, cancellationToken: ct).ConfigureAwait(false);
+            if (request.BadgeReturned)
+                await RecordBadgeReturnAsync(visit, badge!, auditContext, transaction, ct).ConfigureAwait(false);
             return visit;
         }, cancellationToken).ConfigureAwait(false);
         return VisitDtoMapper.ToDto(savedVisit);
@@ -232,6 +276,34 @@ public sealed class VisitManagementService(
         }, cancellationToken).ConfigureAwait(false);
         return VisitDtoMapper.ToDto(savedVisit);
     }
+
+    public async Task<VisitDto> ConfirmBadgeReturnAsync(long visitId, AuditContext? auditContext,
+        CancellationToken cancellationToken, long? assertedBranchId = null)
+    {
+        var context = await branchAccess.RequireCurrentContextAsync(currentUser.UserId, cancellationToken, assertedBranchId).ConfigureAwait(false);
+        await permissions.RequirePermissionAsync(currentUser.UserId, "UPDATE_VISIT", context.BranchId, cancellationToken).ConfigureAwait(false);
+        var savedVisit = await transactions.ExecuteWithTransactionAsync(async (transaction, ct) =>
+        {
+            var visit = await GetVisitForUpdate(visitId, context.BranchId, transaction, ct).ConfigureAwait(false);
+            if (visit.Status == VisitStatus.Active || visit.RegistrationDetails?.BadgeNumber is not { } badge)
+                throw new ApplicationConflictException("A physical badge can only be returned for a closed visit.");
+            if (!visit.BadgeReturnPending) return visit;
+
+            visit.BadgeReturnPending = false;
+            visit.UpdatedAt = Now();
+            if (!await visits.SaveChangesAsync(visit, visit.Status, transaction, ct).ConfigureAwait(false))
+                throw new ApplicationConflictException("The visit changed while the operation was being processed.");
+            await RecordBadgeReturnAsync(visit, badge, auditContext, transaction, ct).ConfigureAwait(false);
+            return visit;
+        }, cancellationToken).ConfigureAwait(false);
+        return VisitDtoMapper.ToDto(savedVisit);
+    }
+
+    private Task RecordBadgeReturnAsync(Visit visit, string badge, AuditContext? auditContext,
+        IApplicationTransaction transaction, CancellationToken cancellationToken) =>
+        audit.RecordAsync(currentUser.UserId, "RETURN_VISIT_BADGE", "Visit", visit.Id, visit.BranchId,
+            newValues: new Dictionary<string, object?> { ["badge_number"] = badge, ["badge_return_pending"] = false },
+            context: auditContext, transaction: transaction, cancellationToken: cancellationToken);
 
     private async Task<Visit> GetVisit(long visitId, long branchId, CancellationToken cancellationToken) =>
         await visits.GetInBranchAsync(visitId, branchId, cancellationToken).ConfigureAwait(false)

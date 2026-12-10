@@ -94,6 +94,7 @@ public sealed class VisitApplicationTests
             SearchCriteria = criteria;
             return Task.FromResult<(IReadOnlyList<Visit>, int)>((Current is null ? [] : [Current], Current is null ? 0 : 1));
         }
+        public Task<IReadOnlyList<string>> GetReservedBadgeNumbersAsync(long branchId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task AddAsync(Visit visit, CancellationToken cancellationToken) { visit.Id = 10; Added = visit; return Task.CompletedTask; }
         public Task<bool> SaveChangesAsync(Visit visit, VisitStatus expectedStatus, IApplicationTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
     }

@@ -208,6 +208,7 @@
       "CREATE_VISIT",
       "CREATE_VISITOR",
       "UPDATE_VISITOR",
+      "VIEW_DASHBOARD",
       "VIEW_VISITORS",
       "VIEW_VISITS"
     ],

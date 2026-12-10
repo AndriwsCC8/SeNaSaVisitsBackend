@@ -72,7 +72,10 @@ public sealed partial class VisitsControllerTests
             .Order(StringComparer.Ordinal);
 
         var expected = pythonContract.Split('\n').Select(line => line.TrimEnd('\r'))
-            .Append("DELETE /api/users/{user_id}|user_id").Order(StringComparer.Ordinal);
+            .Append("DELETE /api/users/{user_id}|user_id")
+            .Append("GET /api/visits/contractor-badge|badge_number,branch_id")
+            .Append("GET /api/visits/available-badges|branch_id")
+            .Append("POST /api/visits/{visit_id}/return-badge|branch_id,visit_id").Order(StringComparer.Ordinal);
         Assert.Equal(expected, actual);
     }
 
