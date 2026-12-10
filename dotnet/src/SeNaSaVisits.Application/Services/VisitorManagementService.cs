@@ -106,14 +106,16 @@ public sealed class VisitorManagementService(
 
         if (request.FirstName.IsSpecified && request.FirstName.Value is not null)
         {
-            InputValidators.MaxLength(request.FirstName.Value, 100, "first_name");
+            if (request.FirstName.Value != visitor.FirstName)
+                ValidateName(request.FirstName.Value, "first_name");
             oldValues["first_name"] = visitor.FirstName;
             visitor.FirstName = InputValidators.NormalizeRequiredText(request.FirstName.Value, "first_name");
             newValues["first_name"] = visitor.FirstName;
         }
         if (request.LastName.IsSpecified && request.LastName.Value is not null)
         {
-            InputValidators.MaxLength(request.LastName.Value, 100, "last_name");
+            if (request.LastName.Value != visitor.LastName)
+                ValidateName(request.LastName.Value, "last_name");
             oldValues["last_name"] = visitor.LastName;
             visitor.LastName = InputValidators.NormalizeRequiredText(request.LastName.Value, "last_name");
             newValues["last_name"] = visitor.LastName;
@@ -215,8 +217,8 @@ public sealed class VisitorManagementService(
 
     private static void ValidateCreate(VisitorCreateRequest request)
     {
-        InputValidators.RequiredText(request.FirstName, "first_name", 20);
-        InputValidators.RequiredText(request.LastName, "last_name", 20);
+        ValidateName(request.FirstName, "first_name");
+        ValidateName(request.LastName, "last_name");
         InputValidators.MaxLength(request.Identification, 50, "identification");
         InputValidators.RequiredText(request.Identification, "identification", 50);
         InputValidators.MaxLength(request.Phone, 30, "phone");
@@ -225,5 +227,12 @@ public sealed class VisitorManagementService(
         InputValidators.MaxLength(request.Email, 254, "email");
         InputValidators.MaxLength(request.Company, 200, "company");
         _ = InputValidators.ValidateEmail(request.Email);
+    }
+
+    private static void ValidateName(string? value, string field)
+    {
+        InputValidators.RequiredText(value, field, 20);
+        if (value!.EnumerateRunes().Any(System.Text.Rune.IsNumber))
+            throw new ApplicationValidationException("Visitor names and surnames cannot contain numbers.");
     }
 }

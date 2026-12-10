@@ -58,6 +58,94 @@ public sealed class SqlServerPhase4CIntegrationTests
     }
 
     [Phase4CSqlServerFact]
+    public async Task GlobalUserNotificationsExcludeOperationalEventsFromOtherBranches()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = deadline.Token;
+        var factory = CreateFactory();
+        var accessor = new AmbientSqlTransactionAccessor();
+        var feed = new SqlNotificationFeed(factory, accessor);
+        var now = DateTime.UtcNow;
+        await using var scope = await SqlServerTransactionScope.BeginAsync(factory, ct);
+        accessor.Current = scope;
+        try
+        {
+            await using var fixture = SqlExecution.Command(scope.Connection, scope.Transaction, """
+                DECLARE @actor bigint, @actor_branch bigint, @activity_branch bigint;
+                SELECT TOP (1) @actor=a.user_id, @actor_branch=a.branch_id
+                FROM dbo.user_branch_assignments a
+                JOIN dbo.users u ON u.id=a.user_id AND u.is_active=1
+                WHERE a.status='ACTIVE' AND a.valid_from<@now AND (a.valid_until IS NULL OR a.valid_until>@now)
+                ORDER BY a.id;
+                SELECT TOP (1) @activity_branch=id FROM dbo.branches WHERE is_active=1 AND id<>@actor_branch ORDER BY id;
+
+                SELECT @actor_branch, @activity_branch;
+                INSERT dbo.audit_logs (actor_user_id, action, entity_type, entity_id, branch_id, created_at, new_values)
+                OUTPUT inserted.id, inserted.action, inserted.new_values
+                VALUES (@actor,N'CREATE_USER',N'User',@actor,@activity_branch,@now,NULL),
+                       (@actor,N'UPDATE_USER',N'User',@actor,NULL,@now,N'{"role_code":"RECEPTIONIST"}'),
+                       (@actor,N'UPDATE_USER',N'User',@actor,@activity_branch,@now,N'{"first_name":"QA"}'),
+                       (@actor,N'ASSIGN_USER_BRANCH',N'UserBranchAssignment',1,@activity_branch,@now,NULL),
+                       (@actor,N'MOVE_USER_BRANCH',N'User',@actor,@activity_branch,@now,NULL),
+                       (@actor,N'UPDATE_BRANCH_CONFIGURATION',N'Branch',@activity_branch,@activity_branch,@now,NULL);
+
+                INSERT dbo.visits (visitor_id,branch_id,registered_by_user_id,entry_at,exit_at,reason_id,status,registration_details)
+                OUTPUT inserted.id
+                SELECT v.visitor_id,@activity_branch,@actor,DATEADD(hour,-2,@now),
+                    CASE WHEN fixture.status='COMPLETED' THEN DATEADD(hour,-1,@now) END,
+                    v.reason_id,fixture.status,N'{"EstimatedMinutes":60,"Equipment":[]}'
+                FROM (SELECT TOP (1) visitor_id,reason_id FROM dbo.visits ORDER BY id) v
+                CROSS JOIN (VALUES ('ACTIVE'),('COMPLETED')) fixture(status);
+                """, SqlExecution.Parameter("@now", SqlDbType.DateTime2, now));
+            long ownBranch;
+            long remoteBranch;
+            var keys = new Dictionary<string, string>();
+            var visitIds = new List<long>();
+            await using (var results = await fixture.ExecuteReaderAsync(ct))
+            {
+                Assert.True(await results.ReadAsync(ct));
+                ownBranch = results.GetInt64(0);
+                remoteBranch = results.GetInt64(1);
+                Assert.True(await results.NextResultAsync(ct));
+                while (await results.ReadAsync(ct))
+                {
+                    var kind = results.GetString(1);
+                    if (kind == "UPDATE_USER" && results.GetString(2).Contains("role_code", StringComparison.Ordinal))
+                        kind = "CHANGE_USER_ROLE";
+                    keys[kind] = $"{kind}:{results.GetInt64(0)}";
+                }
+                Assert.True(await results.NextResultAsync(ct));
+                while (await results.ReadAsync(ct)) visitIds.Add(results.GetInt64(0));
+            }
+            Assert.Equal(2, visitIds.Count);
+            var global = await feed.ReadAsync(ownBranch, true, true, true, now.AddSeconds(1), ct);
+            var entry = Assert.Single(global, item => item.Key == keys["CREATE_USER"]);
+            Assert.Equal(remoteBranch, entry.BranchId);
+            Assert.NotNull(entry.BranchName);
+            Assert.NotNull(entry.ActorName);
+            Assert.NotNull(entry.ActorBranchName);
+            Assert.NotEqual(entry.BranchName, entry.ActorBranchName);
+            Assert.Contains(global, item => item.Key == keys["CHANGE_USER_ROLE"] && item.BranchId == ownBranch);
+            Assert.Contains(global, item => item.Key == keys["ASSIGN_USER_BRANCH"]);
+            Assert.Contains(global, item => item.Key == keys["MOVE_USER_BRANCH"]);
+            Assert.DoesNotContain(global, item => item.Key == keys["UPDATE_USER"] ||
+                item.Key == keys["UPDATE_BRANCH_CONFIGURATION"] || (item.VisitId is { } id && visitIds.Contains(id)));
+            var local = await feed.ReadAsync(remoteBranch, true, true, false, now.AddSeconds(1), ct);
+            Assert.Contains(local, item => item.Key == entry.Key && item.ActorBranchName is null);
+            Assert.Contains(local, item => item.Key == keys["UPDATE_BRANCH_CONFIGURATION"]);
+            foreach (var kind in new[] { "ENTRY", "EXIT", "OVERDUE" })
+                Assert.Contains(local, item => item.Kind == kind && item.VisitId is { } id && visitIds.Contains(id));
+            var other = await feed.ReadAsync(ownBranch, true, true, false, now.AddSeconds(1), ct);
+            Assert.DoesNotContain(other, item => item.Key == entry.Key);
+            await scope.RollbackAsync(ct);
+        }
+        finally
+        {
+            accessor.Current = null;
+        }
+    }
+
+    [Phase4CSqlServerFact]
     public async Task VisitorContactsRejectDuplicateDocumentsAndOnlyShareCompanyPhonesAmongContractors()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));

@@ -69,7 +69,7 @@ public sealed class SqlVisitorRepository(ISqlConnectionFactory factory, ISqlTran
             parameters.Add(SqlExecution.Parameter("@pattern", SqlDbType.NVarChar, $"%{criteria.Search.Trim()}%", 102));
             var document = VisitorIdentification.From(criteria.Search)?.NormalizedValue;
             var exactDocument = "v.identification_normalized = @document";
-            var columns = "v.first_name LIKE @pattern OR v.last_name LIKE @pattern OR v.identification_normalized LIKE @pattern OR v.identification_normalized = @document OR v.company LIKE @pattern";
+            var columns = "v.first_name LIKE @pattern OR v.last_name LIKE @pattern OR CONCAT(v.first_name, ' ', v.last_name) LIKE @pattern OR v.identification_normalized LIKE @pattern OR v.identification_normalized = @document OR v.company LIKE @pattern";
             parameters.Add(SqlExecution.Parameter("@document", SqlDbType.NVarChar, document, 100));
             if (CedulaDigits(document) is { } digits)
             {
